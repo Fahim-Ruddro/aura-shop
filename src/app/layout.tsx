@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { CartProvider } from "@/context/cart-context";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -32,8 +33,10 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-background font-sans antialiased`}
       >
-        {children}
-        <Toaster position="top-right" richColors closeButton />
+        <CartProvider>
+          {children}
+          <Toaster position="top-right" richColors closeButton />
+        </CartProvider>
       </body>
     </html>
   );

@@ -1,130 +1,49 @@
 import Link from "next/link";
 import {
-  Leaf,
-  LogIn,
-  LogOut,
+  ArrowRight,
+  Package,
+  Search,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
 } from "lucide-react";
-import { logoutAction } from "@/actions/auth";
 import { getCurrentProfile } from "@/lib/auth/guards";
 import { isAdminPanelRole } from "@/lib/auth/permissions";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getActiveCategories,
+  getFeaturedProducts,
+  getNewArrivals,
+} from "@/lib/data/products";
 import { cn } from "@/lib/utils";
-import type { Category, ProductWithCategory } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { StorefrontCatalog } from "@/components/storefront/storefront-catalog";
+import { buttonVariants } from "@/components/ui/button";
+import { ProductCard } from "@/components/storefront/product-card";
+import { StorefrontFooter } from "@/components/storefront/storefront-footer";
+import { StorefrontHeader } from "@/components/storefront/storefront-header";
 
 interface HomePageProps {
-  searchParams: Promise<{ error?: string; category?: string }>;
+  searchParams: Promise<{ error?: string }>;
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
-  const selectedCategorySlug = (params.category ?? "").trim();
 
-  const [profile, supabase] = await Promise.all([
-    getCurrentProfile(),
-    createClient(),
-  ]);
+  const [profile, categories, featuredProducts, newArrivals] =
+    await Promise.all([
+      getCurrentProfile(),
+      getActiveCategories(),
+      getFeaturedProducts(8),
+      getNewArrivals(8),
+    ]);
+
   const isStaffMember = isAdminPanelRole(profile?.role);
 
-  const { data: categoriesData } = await supabase
-    .from("categories")
-    .select("*")
-    .eq("is_active", true)
-    .order("display_order", { ascending: true })
-    .order("name", { ascending: true });
-
-  const activeCategories = (categoriesData ?? []) as Category[];
-
-  // Strictly show ONLY active products belonging to active categories
-  let productsQuery = supabase
-    .from("products")
-    .select("*, categories!inner(id, name, slug, is_active), product_variants(*)")
-    .eq("status", "active")
-    .eq("categories.is_active", true)
-    .order("created_at", { ascending: false });
-
-  if (selectedCategorySlug) {
-    productsQuery = productsQuery.eq("categories.slug", selectedCategorySlug);
-  }
-
-  const { data: productsData } = await productsQuery;
-  const activeProducts = (productsData ?? []) as ProductWithCategory[];
-
   return (
-    <div className="min-h-screen bg-background">
-      {/* Top Storefront Navbar */}
-      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Link
-            href="/"
-            className="flex items-center gap-2 text-lg font-bold tracking-tight text-emerald-700"
-          >
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <Leaf className="h-5 w-5" />
-            </div>
-            <div>
-              <span>Aura Shop</span>
-              <span className="ml-2 hidden text-xs font-normal text-muted-foreground sm:inline">
-                Organic &amp; Specialty Grocery
-              </span>
-            </div>
-          </Link>
+    <div className="flex min-h-screen flex-col bg-background">
+      <StorefrontHeader profile={profile} categories={categories} />
 
-          <div className="flex items-center gap-3">
-            {profile ? (
-              <>
-                <div className="hidden items-center gap-2 text-sm sm:flex">
-                  <span className="font-medium text-foreground">
-                    {profile.full_name || profile.email}
-                  </span>
-                  <Badge variant="outline" className="uppercase text-xs">
-                    {profile.role}
-                  </Badge>
-                </div>
-
-                {isStaffMember && (
-                  <Link
-                    href="/admin"
-                    className={cn(
-                      buttonVariants({ size: "sm" }),
-                      "bg-emerald-600 text-white hover:bg-emerald-700"
-                    )}
-                  >
-                    <ShieldCheck className="mr-1.5 h-4 w-4" />
-                    Admin Panel
-                  </Link>
-                )}
-
-                <form action={logoutAction}>
-                  <Button type="submit" variant="outline" size="sm">
-                    <LogOut className="mr-1.5 h-4 w-4" />
-                    Logout
-                  </Button>
-                </form>
-              </>
-            ) : (
-              <Link
-                href="/login"
-                className={cn(
-                  buttonVariants({ size: "sm" }),
-                  "bg-emerald-600 text-white hover:bg-emerald-700"
-                )}
-              >
-                <LogIn className="mr-1.5 h-4 w-4" />
-                Sign In
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-10">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         {params.error === "unauthorized" && (
           <div
             role="alert"
@@ -134,14 +53,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             <div>
               <p className="font-semibold">Access Denied</p>
               <p>
-                Customer accounts cannot access the <code>/admin</code> dashboard or
-                staff actions.
+                Customer accounts cannot access the <code>/admin</code>{" "}
+                dashboard or staff actions.
               </p>
             </div>
           </div>
         )}
 
-        {/* Hero Section */}
+        {/* Hero Banner */}
         <section className="rounded-2xl border bg-linear-to-br from-emerald-50 via-background to-amber-50/40 p-8 sm:p-12">
           <Badge className="mb-4 bg-emerald-600 text-white hover:bg-emerald-600">
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
@@ -151,91 +70,158 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             Pure Organic Pantry Staples, Delivered Across Bangladesh.
           </h1>
           <p className="mt-4 max-w-xl text-base text-muted-foreground sm:text-lg">
-            Sundarbans raw honey, cold-pressed mustard oil, aromatic Chinigura rice,
-            and artisanal spices—sourced directly from trusted growers and delivered in
-            BDT (৳).
+            Sundarbans raw honey, wood-pressed mustard oil, aromatic Chinigura
+            rice, and pure spices—sourced directly from trusted growers in BDT
+            (৳). Free delivery on orders over ৳2,000.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            {isStaffMember ? (
+            <Link
+              href="/search"
+              className={cn(
+                buttonVariants({ size: "lg" }),
+                "bg-emerald-600 text-white hover:bg-emerald-700"
+              )}
+            >
+              <ShoppingBag className="mr-2 h-5 w-5" />
+              Shop All Products
+            </Link>
+
+            <Link
+              href="/search?inStock=true"
+              className={buttonVariants({ variant: "outline", size: "lg" })}
+            >
+              <Search className="mr-2 h-4 w-4" />
+              Filter &amp; Search Catalog
+            </Link>
+
+            {isStaffMember && (
               <Link
                 href="/admin"
-                className={cn(
-                  buttonVariants({ size: "lg" }),
-                  "bg-emerald-600 text-white hover:bg-emerald-700"
-                )}
+                className={buttonVariants({ variant: "secondary", size: "lg" })}
               >
-                <ShieldCheck className="mr-2 h-5 w-5" />
-                Open Aura Shop Admin Panel
-              </Link>
-            ) : (
-              <Link
-                href={profile ? "#catalog" : "/login"}
-                className={cn(
-                  buttonVariants({ size: "lg" }),
-                  "bg-emerald-600 text-white hover:bg-emerald-700"
-                )}
-              >
-                <ShoppingBag className="mr-2 h-5 w-5" />
-                {profile ? "Browse Specialty Groceries" : "Sign In to Start Shopping"}
+                <ShieldCheck className="mr-2 h-5 w-5 text-emerald-700" />
+                Open Admin Panel
               </Link>
             )}
           </div>
         </section>
 
-        {/* Live Storefront Catalog + Cart */}
-        <section id="catalog" className="mt-12 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight">
-                Shop Specialty Groceries
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Showing {activeProducts.length} active product
-                {activeProducts.length === 1 ? "" : "s"} in BDT (৳).
-              </p>
+        {/* Shop by Category */}
+        {categories.length > 0 && (
+          <section aria-labelledby="categories-heading" className="mt-12">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h2
+                  id="categories-heading"
+                  className="text-2xl font-bold tracking-tight"
+                >
+                  Shop by Category
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Explore {categories.length} curated organic and specialty
+                  collections.
+                </p>
+              </div>
+              <Link
+                href="/search"
+                className="inline-flex items-center text-sm font-medium text-emerald-700 hover:underline"
+              >
+                View full catalog
+                <ArrowRight className="ml-1 h-4 w-4" />
+              </Link>
             </div>
 
-            {/* Category Filter Pills */}
-            {activeCategories.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {categories.map((category) => (
                 <Link
-                  href="/#catalog"
-                  className={cn(
-                    buttonVariants({
-                      variant: selectedCategorySlug === "" ? "default" : "outline",
-                      size: "sm",
-                    }),
-                    selectedCategorySlug === "" &&
-                      "bg-emerald-600 text-white hover:bg-emerald-700"
-                  )}
+                  key={category.id}
+                  href={`/categories/${category.slug}`}
+                  className="group flex items-start gap-4 rounded-xl border bg-card p-5 transition-all hover:border-emerald-300 hover:shadow-sm"
                 >
-                  All ({activeCategories.length} Categories)
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-600 group-hover:text-white">
+                    <Package className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="font-semibold text-foreground group-hover:text-emerald-700">
+                      {category.name}
+                    </h3>
+                    <p className="line-clamp-2 text-xs text-muted-foreground">
+                      {category.description}
+                    </p>
+                  </div>
                 </Link>
-                {activeCategories.map((cat) => (
-                  <Link
-                    key={cat.id}
-                    href={`/?category=${cat.slug}#catalog`}
-                    className={cn(
-                      buttonVariants({
-                        variant:
-                          selectedCategorySlug === cat.slug ? "default" : "outline",
-                        size: "sm",
-                      }),
-                      selectedCategorySlug === cat.slug &&
-                        "bg-emerald-600 text-white hover:bg-emerald-700"
-                    )}
-                  >
-                    {cat.name}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
+              ))}
+            </div>
+          </section>
+        )}
 
-          <StorefrontCatalog products={activeProducts} profile={profile} />
-        </section>
+        {/* Featured Products */}
+        {featuredProducts.length > 0 && (
+          <section aria-labelledby="featured-heading" className="mt-14">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h2
+                  id="featured-heading"
+                  className="text-2xl font-bold tracking-tight"
+                >
+                  Featured Harvests
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Customer favorites and seasonal single-origin picks.
+                </p>
+              </div>
+              <Link
+                href="/search"
+                className="inline-flex items-center text-sm font-medium text-emerald-700 hover:underline"
+              >
+                Browse all
+                <ArrowRight className="ml-1 h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {featuredProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* New Arrivals */}
+        {newArrivals.length > 0 && (
+          <section aria-labelledby="arrivals-heading" className="mt-14">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h2
+                  id="arrivals-heading"
+                  className="text-2xl font-bold tracking-tight"
+                >
+                  New Arrivals
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Freshly stocked pantry staples and small-batch harvests.
+                </p>
+              </div>
+              <Link
+                href="/search?sort=newest"
+                className="inline-flex items-center text-sm font-medium text-emerald-700 hover:underline"
+              >
+                See newest
+                <ArrowRight className="ml-1 h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {newArrivals.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
+
+      <StorefrontFooter />
     </div>
   );
 }

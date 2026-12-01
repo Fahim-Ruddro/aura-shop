@@ -9,3 +9,276 @@ UPDATE public.profiles SET role = 'customer' WHERE email = 'customer@aurashop.co
 UPDATE public.profiles SET role = 'staff'    WHERE email = 'staff@aurashop.com';
 UPDATE public.profiles SET role = 'manager'  WHERE email = 'manager@aurashop.com';
 UPDATE public.profiles SET role = 'admin'    WHERE email = 'admin@aurashop.com';
+
+-- ============================================================================
+-- Seed 6 Categories & 32 Organic / Specialty Products with Size Variants
+-- ============================================================================
+
+INSERT INTO public.categories (name, slug, description, display_order, is_active)
+VALUES
+  ('Raw Honey & Sweeteners', 'raw-honey-sweeteners', 'Unheated Sundarbans mangrove honey, mustard flower honey, and artisanal date jaggery.', 1, TRUE),
+  ('Cold-Pressed Oils', 'cold-pressed-oils', 'Wood-pressed mustard, extra virgin coconut, black seed, and sesame oils.', 2, TRUE),
+  ('Artisanal Teas & Infusions', 'artisanal-teas-infusions', 'Single-estate Sylhet orthodox tea, tulsi herbal blends, and floral infusions.', 3, TRUE),
+  ('Organic Grains & Lentils', 'organic-grains-lentils', 'Aromatic Chinigura rice, red rice, stone-ground whole wheat, and native pulses.', 4, TRUE),
+  ('Pure Spices & Herbs', 'pure-spices-herbs', 'Sun-dried Bogura red chili, Sylheti turmeric, cumin, and single-origin whole spices.', 5, TRUE),
+  ('Superfoods, Nuts & Ghee', 'superfoods-nuts-ghee', 'Cultured desi cow ghee, roasted almonds, chia seeds, and nutrient-dense superfoods.', 6, TRUE)
+ON CONFLICT (slug) DO UPDATE SET
+  description = EXCLUDED.description,
+  is_active = TRUE;
+
+WITH seeded_products (
+  cat_slug, name, slug, short_desc, full_desc, price, sale_price, stock, origin, featured,
+  v1_name, v1_sku, v1_price, v1_sale, v1_stock,
+  v2_name, v2_sku, v2_price, v2_sale, v2_stock
+) AS (
+  VALUES
+    ('raw-honey-sweeteners', 'Sundarbans Khalisha Raw Honey', 'sundarbans-khalisha-raw-honey',
+     'Wild mangrove blossom honey harvested sustainably from the Sundarbans.',
+     'Unfiltered, unheated Khalisha flower honey collected by traditional mouals in Satkhira. Rich in natural enzymes, pollen, and floral aroma.',
+     950, 850, 42, 'Bangladesh', TRUE,
+     '250g Glass Jar', 'HON-KHA-250', 520, NULL, 24,
+     '500g Glass Jar', 'HON-KHA-500', 950, 850, 18),
+
+    ('raw-honey-sweeteners', 'Mustard Flower Raw Honey', 'mustard-flower-raw-honey',
+     'Creamy, mild winter harvest honey from Sirajganj mustard fields.',
+     'Naturally crystallizing raw mustard blossom honey with a smooth, buttery texture ideal for morning toast and warm lemon water.',
+     680, NULL, 35, 'Bangladesh', FALSE,
+     '500g Jar', 'HON-MUS-500', 680, NULL, 20,
+     '1kg Family Jar', 'HON-MUS-1000', 1280, 1190, 15),
+
+    ('raw-honey-sweeteners', 'Litchi Blossom Raw Honey', 'litchi-blossom-raw-honey',
+     'Light, fruity spring honey from Dinajpur litchi orchards.',
+     'Delicate single-origin honey harvested during peak litchi bloom in northern Bengal. Crisp finish with subtle fruity notes.',
+     780, 720, 28, 'Bangladesh', TRUE,
+     '250g Jar', 'HON-LIT-250', 430, NULL, 16,
+     '500g Jar', 'HON-LIT-500', 780, 720, 12),
+
+    ('raw-honey-sweeteners', 'Black Seed (Kalojira) Blossom Honey', 'black-seed-blossom-honey',
+     'Rare dark medicinal honey from Natore black cumin blossoms.',
+     'Deep amber, bold-flavored raw honey prized in traditional wellness routines for immune and respiratory support.',
+     1150, 1050, 19, 'Bangladesh', TRUE,
+     '250g Jar', 'HON-KAL-250', 620, NULL, 11,
+     '500g Jar', 'HON-KAL-500', 1150, 1050, 8),
+
+    ('raw-honey-sweeteners', 'Jashore Patali Date Jaggery (Khejur Gur)', 'jashore-patali-date-jaggery',
+     'Traditional winter palm sap jaggery blocks with zero added sugar.',
+     'Slow-simmered fresh date palm sap crafted in Jashore into aromatic, mineral-rich patali gur.',
+     540, NULL, 50, 'Bangladesh', FALSE,
+     '500g Pack', 'SWT-GUR-500', 290, NULL, 30,
+     '1kg Box', 'SWT-GUR-1KG', 540, NULL, 20),
+
+    ('raw-honey-sweeteners', 'Organic Sugarcane Lal Chini (Unrefined)', 'organic-sugarcane-lal-chini',
+     'Chemical-free, molasses-rich brown cane sugar from Rajshahi.',
+     'Minimally processed whole cane sugar retaining natural iron, calcium, and caramel notes without sulfur bleaching.',
+     220, NULL, 65, 'Bangladesh', FALSE,
+     '1kg Pouch', 'SWT-LAL-1KG', 220, NULL, 40,
+     '2kg Value Pack', 'SWT-LAL-2KG', 420, 395, 25),
+
+    ('cold-pressed-oils', 'Wood-Pressed Deshi Mustard Oil', 'wood-pressed-deshi-mustard-oil',
+     'First-press pungent mustard oil extracted in traditional wooden ghani.',
+     'Cold-pressed at low temperatures from sun-dried local mustard seeds to preserve natural pungency, omega-3s, and antioxidants.',
+     460, 420, 55, 'Bangladesh', TRUE,
+     '500ml Bottle', 'OIL-MUS-500', 245, NULL, 30,
+     '1 Litre Bottle', 'OIL-MUS-1L', 460, 420, 25),
+
+    ('cold-pressed-oils', 'Cold-Pressed Extra Virgin Coconut Oil', 'cold-pressed-extra-virgin-coconut-oil',
+     'Centrifuge-extracted virgin coconut oil for cooking, skin & hair.',
+     'Extracted from fresh coastal coconuts without heat or solvents. Crystal clear with a rich tropical aroma.',
+     890, 810, 30, 'Bangladesh', TRUE,
+     '250ml Glass Jar', 'OIL-COC-250', 480, NULL, 18,
+     '500ml Glass Jar', 'OIL-COC-500', 890, 810, 12),
+
+    ('cold-pressed-oils', 'Cold-Pressed Black Seed (Kalojira) Oil', 'cold-pressed-black-seed-oil',
+     '100% pure first-press Nigella sativa oil in dark UV-protected glass.',
+     'Pressed from premium Pabna kalojira seeds with high thymoquinone potency for daily wellness.',
+     750, NULL, 22, 'Bangladesh', FALSE,
+     '100ml Dropper Bottle', 'OIL-KAL-100', 340, NULL, 14,
+     '250ml Amber Bottle', 'OIL-KAL-250', 750, NULL, 8),
+
+    ('cold-pressed-oils', 'Unrefined White Sesame (Til) Oil', 'unrefined-white-sesame-oil',
+     'Nutty, cold-pressed sesame oil rich in sesamol and vitamin E.',
+     'Ideal for stir-frying, salad dressings, and traditional Ayurvedic self-massage.',
+     620, 580, 26, 'Bangladesh', FALSE,
+     '500ml Bottle', 'OIL-SES-500', 620, 580, 16,
+     '1 Litre Bottle', 'OIL-SES-1L', 1180, NULL, 10),
+
+    ('cold-pressed-oils', 'Cold-Pressed Groundnut (Peanut) Oil', 'cold-pressed-groundnut-oil',
+     'High-smoke-point unrefined peanut oil for everyday healthy cooking.',
+     'Heart-healthy monounsaturated cooking oil pressed from roasted Chars groundnuts with zero trans fats.',
+     490, NULL, 34, 'Bangladesh', FALSE,
+     '1 Litre Bottle', 'OIL-PNT-1L', 490, NULL, 22,
+     '2 Litre Jar', 'OIL-PNT-2L', 950, 910, 12),
+
+    ('artisanal-teas-infusions', 'Srimangal Orthodox Whole Leaf Black Tea', 'srimangal-orthodox-black-tea',
+     'Single-estate golden-tipped orthodox black tea from Moulvibazar.',
+     'Hand-plucked two-leaves-and-a-bud processed using traditional rolling for a brisk, malty liquor with honeyed undertones.',
+     520, 470, 44, 'Bangladesh', TRUE,
+     '250g Tin Caddy', 'TEA-ORT-250', 520, 470, 26,
+     '500g Refill Pouch', 'TEA-ORT-500', 920, NULL, 18),
+
+    ('artisanal-teas-infusions', 'Organic Panchagarh Green Tea', 'organic-panchagarh-green-tea',
+     'Steamed, antioxidant-rich loose green tea from northern foothills.',
+     'Delicate vegetative sweetness with low astringency, rich in EGCG catechins for calm focus.',
+     480, NULL, 38, 'Bangladesh', FALSE,
+     '100g Pouch', 'TEA-GRN-100', 260, NULL, 22,
+     '200g Tin', 'TEA-GRN-200', 480, NULL, 16),
+
+    ('artisanal-teas-infusions', 'Sacred Tulsi & Ginger Herbal Infusion', 'sacred-tulsi-ginger-infusion',
+     'Caffeine-free adaptogenic blend of Krishna tulsi leaves and dried ginger.',
+     'Soothing evening herbal tisane crafted to ease stress and support throat comfort.',
+     390, 350, 32, 'Bangladesh', FALSE,
+     '100g Jar', 'TEA-TUL-100', 280, NULL, 20,
+     '150g Refill', 'TEA-TUL-150', 390, 350, 12),
+
+    ('artisanal-teas-infusions', 'Blue Butterfly Pea (Aparajita) Flower Tea', 'blue-butterfly-pea-flower-tea',
+     'Sun-dried whole cobalt-blue blossoms that brew into vibrant sapphire tea.',
+     '100% whole organic Aparajita flowers. Add a squeeze of lemon to watch the infusion transform into royal violet.',
+     450, NULL, 25, 'Bangladesh', TRUE,
+     '50g Glass Jar', 'TEA-BLU-50', 450, NULL, 15,
+     '100g Pouch', 'TEA-BLU-100', 820, 760, 10),
+
+    ('artisanal-teas-infusions', 'Sylheti Seven-Spice Masala Chai Blend', 'sylheti-masala-chai-blend',
+     'Assam-style CTC tea blended with green cardamom, clove, cinnamon & bay leaf.',
+     'Aromatic spiced tea blend formulated for rich, fragrant milk or black chai.',
+     420, NULL, 40, 'Bangladesh', FALSE,
+     '250g Pouch', 'TEA-MAS-250', 420, NULL, 25,
+     '500g Pack', 'TEA-MAS-500', 790, NULL, 15),
+
+    ('organic-grains-lentils', 'Aromatic Dinajpur Chinigura Rice', 'aromatic-dinajpur-chinigura-rice',
+     'Aged short-grain fragrant rice for biriyani, polao, and payesh.',
+     'Naturally aged for 6 months to enhance grain separation and classic floral aroma without artificial scents.',
+     185, 170, 80, 'Bangladesh', TRUE,
+     '1kg Pack', 'GRN-CHI-1KG', 185, 170, 50,
+     '5kg Family Bag', 'GRN-CHI-5KG', 880, 830, 30),
+
+    ('organic-grains-lentils', 'Unpolished Lal Biroi Red Rice', 'unpolished-lal-biroi-red-rice',
+     'Fiber-rich bran-intact heritage red rice with a nutty bite.',
+     'Low-glycemic, nutrient-dense unpolished red rice grown without synthetic pesticides.',
+     160, NULL, 60, 'Bangladesh', FALSE,
+     '1kg Pack', 'GRN-RED-1KG', 160, NULL, 35,
+     '5kg Bag', 'GRN-RED-5KG', 760, NULL, 25),
+
+    ('organic-grains-lentils', 'Deshi Red Lentils (Moshur Dal)', 'deshi-red-lentils-moshur-dal',
+     'Small-grain, fast-cooking native red lentils packed with plant protein.',
+     'Unpolished, oil-free Deshi moshur dal that cooks into a velvety, flavorful daily staple.',
+     195, NULL, 75, 'Bangladesh', FALSE,
+     '1kg Pack', 'GRN-MOS-1KG', 195, NULL, 45,
+     '2kg Pack', 'GRN-MOS-2KG', 380, 360, 30),
+
+    ('organic-grains-lentils', 'Stone-Ground Whole Wheat Atta', 'stone-ground-whole-wheat-atta',
+     'Chakki-milled 100% whole grain wheat flour for soft rotis.',
+     'Slow stone-milled to keep the wheat germ and bran intact for maximum fiber and natural sweetness.',
+     110, NULL, 70, 'Bangladesh', FALSE,
+     '2kg Pack', 'GRN-ATT-2KG', 110, NULL, 45,
+     '5kg Bag', 'GRN-ATT-5KG', 265, NULL, 25),
+
+    ('organic-grains-lentils', 'Organic Yellow Mung Dal (Sonamug)', 'organic-yellow-mung-dal-sonamug',
+     'Fragrant roasted-aroma golden mung lentils for khichuri and soups.',
+     'Carefully sorted, unpolished Sonamug dal free from artificial color coatings.',
+     230, 210, 48, 'Bangladesh', FALSE,
+     '1kg Pack', 'GRN-MUG-1KG', 230, 210, 30,
+     '2kg Pack', 'GRN-MUG-2KG', 440, NULL, 18),
+
+    ('pure-spices-herbs', 'Sun-Dried Sylheti Turmeric Powder (Holud)', 'sun-dried-sylheti-turmeric-powder',
+     'High-curcumin golden turmeric ground in small cool-milled batches.',
+     'Vibrant yellow-orange turmeric root with over 4.5% natural curcumin and zero lead chromate or fillers.',
+     240, 215, 55, 'Bangladesh', TRUE,
+     '250g Jar', 'SPC-TUR-250', 240, 215, 35,
+     '500g Pouch', 'SPC-TUR-500', 440, NULL, 20),
+
+    ('pure-spices-herbs', 'Bogura Red Chili Powder (Morich)', 'bogura-red-chili-powder',
+     'Rich color and balanced heat from stemless sun-dried Bogura chilies.',
+     'Ground from whole deseeded and whole chilies dried on clean mats for pure, smoky heat.',
+     260, NULL, 48, 'Bangladesh', FALSE,
+     '250g Jar', 'SPC-CHI-250', 260, NULL, 30,
+     '500g Pouch', 'SPC-CHI-500', 490, NULL, 18),
+
+    ('pure-spices-herbs', 'Single-Origin Whole Cumin Seeds (Jira)', 'single-origin-whole-cumin-seeds',
+     'Essential-oil-rich whole cumin seeds cleaned and sorted.',
+     'Aromatic whole cumin that releases warm, earthy fragrance when tempered in hot ghee or oil.',
+     340, 310, 40, 'India', FALSE,
+     '250g Pack', 'SPC-CUM-250', 340, 310, 25,
+     '500g Pack', 'SPC-CUM-500', 650, NULL, 15),
+
+    ('pure-spices-herbs', 'Aromatic Green Cardamom Pods (Elaichi)', 'aromatic-green-cardamom-pods',
+     'Bold 8mm emerald green cardamom pods bursting with sweet spice.',
+     'Hand-graded whole green cardamom pods sealed fresh for desserts, biriyani, and masala tea.',
+     580, NULL, 24, 'Guatemala', FALSE,
+     '50g Tin', 'SPC-CAR-50', 310, NULL, 14,
+     '100g Pouch', 'SPC-CAR-100', 580, NULL, 10),
+
+    ('pure-spices-herbs', 'Ceylon True Cinnamon Quills (Daruchini)', 'ceylon-true-cinnamon-quills',
+     'Delicate, multi-layered sweet Ceylon cinnamon sticks low in coumarin.',
+     'Authentic Alba-grade Ceylon cinnamon quills that crumble easily and infuse gentle citrus-sweet warmth.',
+     490, 440, 29, 'Sri Lanka', FALSE,
+     '100g Tube', 'SPC-CIN-100', 490, 440, 18,
+     '250g Pack', 'SPC-CIN-250', 1120, NULL, 11),
+
+    ('superfoods-nuts-ghee', 'Cultured Desi Cow Bilona Ghee', 'cultured-desi-cow-bilona-ghee',
+     'Slow-simmered granular ghee churned from cultured curd in Pabna.',
+     'Crafted using the traditional bilona method from grass-fed indigenous cow milk for rich aroma and fat-soluble vitamins A, D, E & K.',
+     1450, 1320, 32, 'Bangladesh', TRUE,
+     '250g Glass Jar', 'SUP-GHE-250', 760, NULL, 18,
+     '500g Glass Jar', 'SUP-GHE-500', 1450, 1320, 14),
+
+    ('superfoods-nuts-ghee', 'Organic Black Chia Seeds', 'organic-black-chia-seeds',
+     'Omega-3, fiber, and plant-protein superfood seeds for puddings & smoothies.',
+     'Triple-cleaned whole chia seeds that gel smoothly in water, milk, or yogurt.',
+     420, 380, 46, 'Peru', FALSE,
+     '250g Jar', 'SUP-CHI-250', 420, 380, 28,
+     '500g Pouch', 'SUP-CHI-500', 780, NULL, 18),
+
+    ('superfoods-nuts-ghee', 'Raw California Almonds (Kath Badam)', 'raw-california-almonds',
+     'Crunchy, unroasted whole nonpareil almonds packed with vitamin E.',
+     'Naturally sweet whole almonds ideal for soaking overnight, snacking, or homemade almond milk.',
+     640, NULL, 36, 'USA', FALSE,
+     '250g Pouch', 'SUP-ALM-250', 340, NULL, 20,
+     '500g Jar', 'SUP-ALM-500', 640, NULL, 16),
+
+    ('superfoods-nuts-ghee', 'Whole W240 Cashew Nuts (Kaju Badam)', 'whole-w240-cashew-nuts',
+     'Large, creamy whole cashews from Bandarban & coastal orchards.',
+     'Plump, unbroken W240 grade cashews with a delicate sweet crunch.',
+     720, 670, 27, 'Bangladesh', FALSE,
+     '250g Pouch', 'SUP-CAS-250', 380, NULL, 15,
+     '500g Jar', 'SUP-CAS-500', 720, 670, 12),
+
+    ('superfoods-nuts-ghee', 'Medjool Jumbo Dates (Khajur)', 'medjool-jumbo-dates',
+     'Soft, caramel-like premium Medjool dates rich in potassium and fiber.',
+     'Hand-picked large Medjool dates with tender skin and naturally rich, honeyed sweetness.',
+     980, 890, 30, 'Jordan', TRUE,
+     '500g Gift Box', 'SUP-DAT-500', 980, 890, 18,
+     '1kg Box', 'SUP-DAT-1KG', 1850, 1720, 12),
+
+    ('superfoods-nuts-ghee', 'Moringa Oleifera Leaf Superfood Powder', 'moringa-oleifera-leaf-powder',
+     'Shade-dried, vibrant green Sajina leaf powder rich in iron & antioxidants.',
+     'Harvested from young organic moringa leaves and shade-dried to preserve chlorophyll, amino acids, and micronutrients.',
+     380, NULL, 33, 'Bangladesh', FALSE,
+     '100g Jar', 'SUP-MOR-100', 210, NULL, 20,
+     '200g Pouch', 'SUP-MOR-200', 380, NULL, 13)
+),
+inserted_products AS (
+  INSERT INTO public.products (
+    category_id, name, slug, short_description, full_description,
+    price, sale_price, stock, country_of_origin, status, is_featured
+  )
+  SELECT
+    c.id, sp.name, sp.slug, sp.short_desc, sp.full_desc,
+    sp.price, sp.sale_price, sp.stock, sp.origin, 'active', sp.featured
+  FROM seeded_products sp
+  JOIN public.categories c ON c.slug = sp.cat_slug
+  ON CONFLICT (slug) DO NOTHING
+  RETURNING id, slug
+)
+INSERT INTO public.product_variants (
+  product_id, name, sku, price, sale_price, stock, display_order, is_active
+)
+SELECT
+  ip.id, v.v_name, v.v_sku, v.v_price, v.v_sale, v.v_stock, v.disp_order, TRUE
+FROM inserted_products ip
+JOIN seeded_products sp ON sp.slug = ip.slug
+CROSS JOIN LATERAL (
+  VALUES
+    (sp.v1_name, sp.v1_sku, sp.v1_price, sp.v1_sale, sp.v1_stock, 0),
+    (sp.v2_name, sp.v2_sku, sp.v2_price, sp.v2_sale, sp.v2_stock, 1)
+) AS v(v_name, v_sku, v_price, v_sale, v_stock, disp_order)
+ON CONFLICT (sku) DO NOTHING;

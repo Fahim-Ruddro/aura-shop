@@ -12,7 +12,7 @@ export type StockMovementType =
 export type OrderStatus =
   | "pending"
   | "confirmed"
-  | "processing"
+  | "packed"
   | "shipped"
   | "delivered"
   | "cancelled"
@@ -20,7 +20,7 @@ export type OrderStatus =
 
 export type PaymentStatus = "unpaid" | "paid" | "refunded";
 
-export type PaymentMethod = "cod" | "bkash" | "nagad" | "card";
+export type PaymentMethod = "cod" | "online" | "bkash" | "nagad" | "card";
 
 export type DeliveryZone = "inside_dhaka" | "outside_dhaka";
 
@@ -65,6 +65,7 @@ export interface Product {
   stock: number;
   image_url: string | null;
   status: ProductStatus;
+  is_featured: boolean;
   tags: string[];
   created_at: string;
   updated_at: string;
@@ -102,6 +103,7 @@ export interface ProductWithCategory extends Product {
     is_active: boolean;
   } | null;
   product_variants?: ProductVariant[];
+  product_images?: ProductImage[];
 }
 
 export interface StockMovementWithDetails {
@@ -139,6 +141,8 @@ export interface Order {
   customer_email: string;
   customer_phone: string;
   shipping_address: string;
+  delivery_city: string;
+  delivery_area: string;
   delivery_zone: DeliveryZone;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
@@ -149,6 +153,7 @@ export interface Order {
   total_amount: number;
   coupon_code: string | null;
   customer_note: string;
+  stripe_session_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -201,4 +206,53 @@ export interface OrderFullDetails extends Order {
   order_items: OrderItem[];
   order_status_history: OrderStatusHistoryEntry[];
   order_notes: OrderNoteEntry[];
+}
+
+export interface CartItemRecord {
+  id: string;
+  user_id: string;
+  product_id: string;
+  variant_id: string | null;
+  quantity: number;
+  created_at: string;
+  updated_at: string;
+  products?: ProductWithCategory | null;
+  product_variants?: ProductVariant | null;
+}
+
+export interface SavedAddress {
+  id: string;
+  user_id: string;
+  label: string;
+  full_name: string;
+  phone: string;
+  address_line: string;
+  city: string;
+  area: string;
+  delivery_zone: DeliveryZone;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WishlistItemRecord {
+  id: string;
+  user_id: string;
+  product_id: string;
+  created_at: string;
+  products?: ProductWithCategory | null;
+}
+
+export interface ProductReview {
+  id: string;
+  product_id: string;
+  user_id: string;
+  rating: number;
+  title: string;
+  comment: string;
+  created_at: string;
+  updated_at: string;
+  profiles?: {
+    full_name: string;
+  } | null;
 }

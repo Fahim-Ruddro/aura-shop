@@ -23,9 +23,11 @@ function LoginFormContent() {
   const nextPath = searchParams.get("next") ?? "";
   const [isPending, startTransition] = useTransition();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   function handleLogin(formData: FormData) {
     setErrorMessage(null);
+    setSuccessMessage(null);
     startTransition(async () => {
       const result = await loginAction(formData);
       if (result?.error) {
@@ -37,11 +39,15 @@ function LoginFormContent() {
 
   function handleSignup(formData: FormData) {
     setErrorMessage(null);
+    setSuccessMessage(null);
     startTransition(async () => {
       const result = await signupAction(formData);
       if (result?.error) {
         setErrorMessage(result.error);
         toast.error(result.error);
+      } else if (result?.success) {
+        setSuccessMessage(result.success);
+        toast.success(result.success);
       }
     });
   }
@@ -61,6 +67,15 @@ function LoginFormContent() {
             className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
           >
             {errorMessage}
+          </div>
+        )}
+
+        {successMessage && (
+          <div
+            role="status"
+            className="mb-4 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+          >
+            {successMessage}
           </div>
         )}
 
@@ -90,7 +105,15 @@ function LoginFormContent() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="login-password">Password</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="login-password">Password</Label>
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-medium text-emerald-700 hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <div className="relative">
                   <Lock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -106,7 +129,7 @@ function LoginFormContent() {
 
               <Button
                 type="submit"
-                className="w-full bg-emerald-600 hover:bg-emerald-700"
+                className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
                 disabled={isPending}
               >
                 {isPending ? (
@@ -123,6 +146,8 @@ function LoginFormContent() {
 
           <TabsContent value="signup" className="mt-4">
             <form action={handleSignup} className="space-y-4">
+              <input type="hidden" name="next" value={nextPath} />
+
               <div className="space-y-2">
                 <Label htmlFor="signup-name">Full Name</Label>
                 <div className="relative">
@@ -186,7 +211,7 @@ function LoginFormContent() {
 
               <Button
                 type="submit"
-                className="w-full bg-emerald-600 hover:bg-emerald-700"
+                className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
                 disabled={isPending}
               >
                 {isPending ? (

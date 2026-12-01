@@ -1,26 +1,31 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireAdminPageAccess } from "@/lib/auth/guards";
+import { SHOP_CONFIG } from "@/lib/config";
 import type { OrderWithItemCount } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
 import { OrdersTable } from "@/components/admin/orders/orders-table";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = SHOP_CONFIG.pagination.adminPageSize;
 const VALID_ORDER_STATUSES = [
   "pending",
   "confirmed",
-  "processing",
+  "packed",
   "shipped",
   "delivered",
   "cancelled",
   "returned",
 ];
 const VALID_PAYMENT_STATUSES = ["unpaid", "paid", "refunded"];
+const VALID_PAYMENT_METHODS = ["cod", "online", "bkash", "nagad", "card"];
 
 interface AdminOrdersPageProps {
   searchParams: Promise<{
     q?: string;
     status?: string;
     payment?: string;
+    method?: string;
+    from?: string;
+    to?: string;
     page?: string;
   }>;
 }
@@ -38,11 +43,20 @@ export default async function AdminOrdersPage({
   const paymentFilter = VALID_PAYMENT_STATUSES.includes(params.payment ?? "")
     ? (params.payment as string)
     : "";
+  const methodFilter = VALID_PAYMENT_METHODS.includes(params.method ?? "")
+    ? (params.method as string)
+    : "";
+  const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(params.from ?? "")
+    ? (params.from as string)
+    : "";
+  const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(params.to ?? "")
+    ? (params.to as string)
+    : "";
 
   const parsedPage = Number.parseInt(params.page ?? "1", 10);
   const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
-  const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
+  const fromIdx = (page - 1) * PAGE_SIZE;
+  const toIdx = fromIdx + PAGE_SIZE - 1;
 
   const supabase = await createClient();
 
@@ -66,7 +80,19 @@ export default async function AdminOrdersPage({
     query = query.eq("payment_status", paymentFilter);
   }
 
-  query = query.range(from, to);
+  if (methodFilter) {
+    query = query.eq("payment_method", methodFilter);
+  }
+
+  if (dateFrom) {
+    query = query.gte("created_at", `${dateFrom}T00:00:00.000Z`);
+  }
+
+  if (dateTo) {
+    query = query.lte("created_at", `${dateTo}T23:59:59.999Z`);
+  }
+
+  query = query.range(fromIdx, toIdx);
 
   const { data: ordersData, count, error } = await query;
 
@@ -76,8 +102,8 @@ export default async function AdminOrdersPage({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Orders</h1>
           <p className="text-sm text-muted-foreground">
-            Track customer orders, manage fulfillment transitions, and generate printable
-            invoices.
+            Track customer orders, manage fulfillment transitions, and generate
+            printable invoices.
           </p>
         </div>
         <Badge variant="default">Order Management Enabled</Badge>
@@ -92,7 +118,7 @@ export default async function AdminOrdersPage({
         </div>
       ) : (
         <OrdersTable
-          key={searchQuery}
+          key={`${searchQuery}-${statusFilter}-${paymentFilter}-${methodFilter}-${dateFrom}-${dateTo}`}
           orders={(ordersData ?? []) as OrderWithItemCount[]}
           totalCount={count ?? 0}
           page={page}
@@ -100,6 +126,9 @@ export default async function AdminOrdersPage({
           searchQuery={searchQuery}
           statusFilter={statusFilter}
           paymentFilter={paymentFilter}
+          methodFilter={methodFilter}
+          dateFrom={dateFrom}
+          dateTo={dateTo}
         />
       )}
     </div>

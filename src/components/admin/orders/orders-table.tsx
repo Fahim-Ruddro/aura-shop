@@ -45,12 +45,15 @@ interface OrdersTableProps {
   searchQuery: string;
   statusFilter: string;
   paymentFilter: string;
+  methodFilter: string;
+  dateFrom: string;
+  dateTo: string;
 }
 
 export const ORDER_STATUS_STYLES: Record<OrderStatus, string> = {
   pending: "bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-100",
   confirmed: "bg-sky-100 text-sky-900 border-sky-300 hover:bg-sky-100",
-  processing: "bg-indigo-100 text-indigo-900 border-indigo-300 hover:bg-indigo-100",
+  packed: "bg-indigo-100 text-indigo-900 border-indigo-300 hover:bg-indigo-100",
   shipped: "bg-purple-100 text-purple-900 border-purple-300 hover:bg-purple-100",
   delivered: "bg-emerald-600 text-white hover:bg-emerald-600",
   cancelled: "bg-rose-100 text-rose-900 border-rose-300 hover:bg-rose-100",
@@ -71,6 +74,9 @@ export function OrdersTable({
   searchQuery,
   statusFilter,
   paymentFilter,
+  methodFilter,
+  dateFrom,
+  dateTo,
 }: OrdersTableProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -104,7 +110,14 @@ export function OrdersTable({
     router.push(pathname);
   }
 
-  const hasFilters = Boolean(searchQuery || statusFilter || paymentFilter);
+  const hasFilters = Boolean(
+    searchQuery ||
+      statusFilter ||
+      paymentFilter ||
+      methodFilter ||
+      dateFrom ||
+      dateTo
+  );
 
   return (
     <Card>
@@ -114,15 +127,15 @@ export function OrdersTable({
           Customer Orders ({totalCount})
         </CardTitle>
         <CardDescription>
-          Filter by fulfillment status or payment state, inspect timelines, update
-          status, and print customer invoices.
+          Filter by fulfillment status, payment method, payment state, or date
+          range, inspect timelines, and print invoices.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4">
         {/* Search & Filter Controls (URL-Synced) */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <form onSubmit={handleSearchSubmit} className="flex flex-1 gap-2">
+        <div className="space-y-3">
+          <form onSubmit={handleSearchSubmit} className="flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -153,11 +166,30 @@ export function OrdersTable({
               <option value="all">All Order Statuses</option>
               <option value="pending">Pending</option>
               <option value="confirmed">Confirmed</option>
-              <option value="processing">Processing</option>
+              <option value="packed">Packed</option>
               <option value="shipped">Shipped</option>
               <option value="delivered">Delivered</option>
               <option value="cancelled">Cancelled</option>
               <option value="returned">Returned</option>
+            </select>
+
+            <select
+              aria-label="Filter by payment method"
+              value={methodFilter || "all"}
+              onChange={(e) =>
+                updateUrlParams({
+                  method: e.target.value === "all" ? null : e.target.value,
+                  page: "1",
+                })
+              }
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <option value="all">All Payment Methods</option>
+              <option value="cod">Cash on Delivery (COD)</option>
+              <option value="online">Online (Stripe)</option>
+              <option value="bkash">bKash</option>
+              <option value="nagad">Nagad</option>
+              <option value="card">Card</option>
             </select>
 
             <select
@@ -176,6 +208,48 @@ export function OrdersTable({
               <option value="paid">Paid</option>
               <option value="refunded">Refunded</option>
             </select>
+
+            <div className="flex items-center gap-1.5">
+              <label
+                htmlFor="orders-date-from"
+                className="text-xs text-muted-foreground"
+              >
+                From:
+              </label>
+              <Input
+                id="orders-date-from"
+                type="date"
+                value={dateFrom}
+                onChange={(e) =>
+                  updateUrlParams({
+                    from: e.target.value || null,
+                    page: "1",
+                  })
+                }
+                className="h-9 w-auto text-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <label
+                htmlFor="orders-date-to"
+                className="text-xs text-muted-foreground"
+              >
+                To:
+              </label>
+              <Input
+                id="orders-date-to"
+                type="date"
+                value={dateTo}
+                onChange={(e) =>
+                  updateUrlParams({
+                    to: e.target.value || null,
+                    page: "1",
+                  })
+                }
+                className="h-9 w-auto text-xs"
+              />
+            </div>
 
             {hasFilters && (
               <Button
@@ -211,91 +285,80 @@ export function OrdersTable({
                     <TableHead>Order #</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Customer</TableHead>
-                    <TableHead>Items</TableHead>
+                    <TableHead>Phone</TableHead>
                     <TableHead>Total (BDT)</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead>Payment Method</TableHead>
+                    <TableHead>Payment Status</TableHead>
+                    <TableHead>Order Status</TableHead>
                     <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {orders.map((order) => {
-                    const totalUnits = (order.order_items ?? []).reduce(
-                      (sum, item) => sum + item.quantity,
-                      0
-                    );
-
-                    return (
-                      <TableRow key={order.id}>
-                        <TableCell className="font-mono text-xs font-semibold">
-                          <Link
-                            href={`/admin/orders/${order.id}`}
-                            className="text-emerald-700 hover:underline"
-                          >
-                            {order.order_number}
-                          </Link>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                          {new Date(order.created_at).toLocaleString("en-BD", {
-                            dateStyle: "medium",
-                            timeStyle: "short",
+                  {orders.map((order) => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-mono text-xs font-semibold">
+                        <Link
+                          href={`/admin/orders/${order.id}`}
+                          className="text-emerald-700 hover:underline"
+                        >
+                          {order.order_number}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                        {new Date(order.created_at).toLocaleString("en-BD", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </TableCell>
+                      <TableCell className="font-medium text-foreground">
+                        {order.customer_name}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                        {order.customer_phone}
+                      </TableCell>
+                      <TableCell className="font-semibold">
+                        {formatBDT(order.total_amount)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="uppercase">
+                          {order.payment_method}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "capitalize",
+                            PAYMENT_STATUS_STYLES[order.payment_status]
+                          )}
+                        >
+                          {order.payment_status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          className={cn(
+                            "capitalize",
+                            ORDER_STATUS_STYLES[order.status]
+                          )}
+                        >
+                          {order.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Link
+                          href={`/admin/orders/${order.id}`}
+                          className={buttonVariants({
+                            variant: "outline",
+                            size: "sm",
                           })}
-                        </TableCell>
-                        <TableCell>
-                          <p className="font-medium text-foreground">
-                            {order.customer_name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {order.customer_phone}
-                          </p>
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {totalUnits} {totalUnits === 1 ? "item" : "items"}
-                        </TableCell>
-                        <TableCell className="font-semibold">
-                          {formatBDT(order.total_amount)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-col gap-1">
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                "w-fit capitalize",
-                                PAYMENT_STATUS_STYLES[order.payment_status]
-                              )}
-                            >
-                              {order.payment_status}
-                            </Badge>
-                            <span className="text-[11px] uppercase text-muted-foreground">
-                              {order.payment_method}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            className={cn(
-                              "capitalize",
-                              ORDER_STATUS_STYLES[order.status]
-                            )}
-                          >
-                            {order.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Link
-                            href={`/admin/orders/${order.id}`}
-                            className={buttonVariants({
-                              variant: "outline",
-                              size: "sm",
-                            })}
-                          >
-                            <Eye className="mr-1.5 h-3.5 w-3.5" />
-                            Manage
-                          </Link>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                        >
+                          <Eye className="mr-1.5 h-3.5 w-3.5" />
+                          Manage
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             </div>
