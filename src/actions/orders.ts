@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import Stripe from "stripe";
 import { createClient } from "@/lib/supabase/server";
 import { requireSectionWriteAccess } from "@/lib/auth/guards";
+import { sendOrderConfirmationEmail } from "@/lib/email/resend";
 import {
   addOrderNoteSchema,
   checkoutSchema,
@@ -16,6 +18,7 @@ import type { OrderStatus, PaymentStatus } from "@/types/database";
 export interface OrderActionResult {
   success?: boolean;
   orderId?: string;
+  checkoutUrl?: string;
   error?: string;
 }
 
@@ -26,7 +29,8 @@ export async function placeOrderAction(
     const parsed = checkoutSchema.safeParse(values);
     if (!parsed.success) {
       return {
-        error: parsed.error.issues[0]?.message ?? "Invalid checkout information.",
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid checkout information.",
       };
     }
 
@@ -39,30 +43,201 @@ export async function placeOrderAction(
       return { error: "Please sign in before placing an order." };
     }
 
-    const { data: orderId, error } = await supabase.rpc("place_customer_order", {
-      p_customer_name: parsed.data.customer_name,
-      p_customer_email: parsed.data.customer_email,
-      p_customer_phone: parsed.data.customer_phone,
-      p_shipping_address: parsed.data.shipping_address,
-      p_delivery_zone: parsed.data.delivery_zone,
-      p_payment_method: parsed.data.payment_method,
-      p_customer_note: parsed.data.customer_note,
-      p_items: parsed.data.items,
-    });
+    const { data: orderId, error } = await supabase.rpc(
+      "place_customer_order",
+      {
+        p_customer_name: parsed.data.customer_name,
+        p_customer_email: parsed.data.customer_email,
+        p_customer_phone: parsed.data.customer_phone,
+        p_shipping_address: parsed.data.shipping_address,
+        p_delivery_zone: parsed.data.delivery_zone,
+        p_payment_method: parsed.data.payment_method,
+        p_customer_note: parsed.data.customer_note,
+        p_items: parsed.data.items,
+      }
+    );
 
     if (error) {
       return { error: error.message };
     }
 
+    const createdOrderId = orderId as string;
+
+    const { data: createdOrder } = await supabase
+      .from("orders")
+      .select(
+        "order_number, customer_name, customer_email, shipping_address, payment_method, payment_status, subtotal, delivery_charge, total_amount, order_items(product_name, variant_name, quantity, line_total)"
+      )
+      .eq("id", createdOrderId)
+      .maybeSingle();
+
+    if (createdOrder) {
+      void sendOrderConfirmationEmail({
+        orderNumber: createdOrder.order_number,
+        customerName: createdOrder.customer_name,
+        customerEmail: createdOrder.customer_email,
+        shippingAddress: createdOrder.shipping_address,
+        paymentMethod: createdOrder.payment_method,
+        paymentStatus: createdOrder.payment_status,
+        subtotal: Number(createdOrder.subtotal),
+        deliveryFee: Number(createdOrder.delivery_charge),
+        totalAmount: Number(createdOrder.total_amount),
+        items: (createdOrder.order_items ?? []).map((item) => ({
+          productName: item.product_name,
+          variantName: item.variant_name,
+          quantity: item.quantity,
+          totalPrice: Number(item.line_total),
+        })),
+      });
+    }
+
     revalidatePath("/");
+    revalidatePath("/account/orders");
     revalidatePath("/admin/orders");
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
     revalidatePath("/admin/customers");
-    return { success: true, orderId: orderId as string };
+    return { success: true, orderId: createdOrderId };
   } catch (err) {
     return {
       error: err instanceof Error ? err.message : "Failed to place order.",
+    };
+  }
+}
+
+export async function createStripeCheckoutOrderAction(
+  values: CheckoutFormValues
+): Promise<OrderActionResult> {
+  try {
+    const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+    if (!stripeSecretKey) {
+      return {
+        error:
+          "Online card payment is not configured yet (missing STRIPE_SECRET_KEY). Please select Cash on Delivery (COD) to complete your order.",
+      };
+    }
+
+    const parsed = checkoutSchema.safeParse({
+      ...values,
+      payment_method: "online",
+    });
+
+    if (!parsed.success) {
+      return {
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid checkout information.",
+      };
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return { error: "Please sign in before placing an order." };
+    }
+
+    const { data: orderId, error } = await supabase.rpc(
+      "place_customer_order",
+      {
+        p_customer_name: parsed.data.customer_name,
+        p_customer_email: parsed.data.customer_email,
+        p_customer_phone: parsed.data.customer_phone,
+        p_shipping_address: parsed.data.shipping_address,
+        p_delivery_zone: parsed.data.delivery_zone,
+        p_payment_method: "online",
+        p_customer_note: parsed.data.customer_note,
+        p_items: parsed.data.items,
+      }
+    );
+
+    if (error || !orderId) {
+      return { error: error?.message ?? "Could not initialize order." };
+    }
+
+    const createdOrderId = orderId as string;
+
+    const { data: createdOrder, error: orderFetchError } = await supabase
+      .from("orders")
+      .select(
+        "id, order_number, customer_email, delivery_charge, order_items(product_name, variant_name, quantity, unit_price)"
+      )
+      .eq("id", createdOrderId)
+      .single();
+
+    if (orderFetchError || !createdOrder) {
+      return { error: "Created order could not be retrieved for payment." };
+    }
+
+    const siteUrl = (
+      process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
+    ).replace(/\/$/, "");
+
+    const stripe = new Stripe(stripeSecretKey);
+
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = (
+      createdOrder.order_items ?? []
+    ).map((item) => ({
+      price_data: {
+        currency: "bdt",
+        product_data: {
+          name: item.variant_name
+            ? `${item.product_name} (${item.variant_name})`
+            : item.product_name,
+        },
+        unit_amount: Math.round(Number(item.unit_price) * 100),
+      },
+      quantity: item.quantity,
+    }));
+
+    const deliveryCharge = Number(createdOrder.delivery_charge);
+    if (deliveryCharge > 0) {
+      lineItems.push({
+        price_data: {
+          currency: "bdt",
+          product_data: {
+            name: "Delivery Charge",
+          },
+          unit_amount: Math.round(deliveryCharge * 100),
+        },
+        quantity: 1,
+      });
+    }
+
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      customer_email: createdOrder.customer_email,
+      line_items: lineItems,
+      metadata: {
+        order_id: createdOrder.id,
+        order_number: createdOrder.order_number,
+      },
+      success_url: `${siteUrl}/order-confirmation/stripe?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${siteUrl}/order-confirmation/${createdOrder.id}?payment=cancelled`,
+    });
+
+    if (!session.url) {
+      return { error: "Stripe Checkout session did not return a redirect URL." };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/account/orders");
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/products");
+    revalidatePath("/admin/inventory");
+
+    return {
+      success: true,
+      orderId: createdOrder.id,
+      checkoutUrl: session.url,
+    };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to create Stripe payment session.",
     };
   }
 }
@@ -83,7 +258,8 @@ export async function transitionOrderStatusAction(
 
     if (!parsed.success) {
       return {
-        error: parsed.error.issues[0]?.message ?? "Invalid status transition.",
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid status transition.",
       };
     }
 
@@ -125,7 +301,8 @@ export async function transitionOrderStatusAction(
     return { success: true };
   } catch (err) {
     return {
-      error: err instanceof Error ? err.message : "Failed to update order status.",
+      error:
+        err instanceof Error ? err.message : "Failed to update order status.",
     };
   }
 }
@@ -165,7 +342,9 @@ export async function updateOrderPaymentStatusAction(
   } catch (err) {
     return {
       error:
-        err instanceof Error ? err.message : "Failed to update payment status.",
+        err instanceof Error
+          ? err.message
+          : "Failed to update payment status.",
     };
   }
 }
@@ -203,7 +382,8 @@ export async function addInternalOrderNoteAction(
     return { success: true };
   } catch (err) {
     return {
-      error: err instanceof Error ? err.message : "Failed to add internal note.",
+      error:
+        err instanceof Error ? err.message : "Failed to add internal note.",
     };
   }
 }

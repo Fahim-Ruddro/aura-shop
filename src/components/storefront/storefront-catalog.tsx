@@ -226,6 +226,8 @@ export function StorefrontCatalog({
         customer_email: customerEmail,
         customer_phone: customerPhone,
         shipping_address: shippingAddress,
+        delivery_city: deliveryZone === "inside_dhaka" ? "Dhaka" : "Outside Dhaka",
+        delivery_area: deliveryZone === "inside_dhaka" ? "Dhaka City" : "District",
         delivery_zone: deliveryZone,
         payment_method: paymentMethod,
         customer_note: customerNote,
