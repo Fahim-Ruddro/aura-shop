@@ -38,12 +38,26 @@ export async function proxy(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
-  // Protect customer account routes and checkout: redirect to /login and back
+  // Protect customer account routes and checkout: redirect to /login and block suspended users
   if (pathname.startsWith("/account") || pathname.startsWith("/checkout")) {
     if (!user) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
       loginUrl.searchParams.set("next", `${pathname}${search}`);
+      return NextResponse.redirect(loginUrl);
+    }
+
+    const { data: customerProfile } = await supabase
+      .from("profiles")
+      .select("is_blocked")
+      .eq("id", user.id)
+      .single();
+
+    if (customerProfile?.is_blocked) {
+      await supabase.auth.signOut();
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("error", "blocked");
       return NextResponse.redirect(loginUrl);
     }
   }

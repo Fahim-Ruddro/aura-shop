@@ -1,29 +1,40 @@
 import { requireAdminPageAccess } from "@/lib/auth/guards";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getDeliveryFeeConfig } from "@/lib/data/settings";
+import { createClient } from "@/lib/supabase/server";
+import type { Profile } from "@/types/database";
+import { DeliverySettingsForm } from "@/components/admin/settings/delivery-settings-form";
+import { StaffRolesManager } from "@/components/admin/settings/staff-roles-manager";
 
 export default async function AdminSettingsPage() {
-  await requireAdminPageAccess("settings");
+  const actor = await requireAdminPageAccess("settings");
+  const supabase = await createClient();
+
+  const [deliveryConfig, { data: staffData }] = await Promise.all([
+    getDeliveryFeeConfig(),
+    supabase
+      .from("profiles")
+      .select("*")
+      .in("role", ["staff", "manager", "admin"])
+      .order("created_at", { ascending: true }),
+  ]);
+
+  const staffAccounts = (staffData ?? []) as Profile[];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Settings &amp; Staff</h1>
         <p className="text-sm text-muted-foreground">
-          Admin-only configuration for Dhaka/Outside Dhaka delivery charges and staff roles.
+          Configure Dhaka/Outside Dhaka delivery fees and manage staff role permissions.
         </p>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Delivery Charges & Staff Management (Day 5)</CardTitle>
-          <CardDescription>
-            Database-backed delivery fees (Inside Dhaka, Outside Dhaka, Free Delivery
-            threshold) and staff role assignment are scheduled for Day 5.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          Admin access verified.
-        </CardContent>
-      </Card>
+
+      <DeliverySettingsForm initialSettings={deliveryConfig} />
+
+      <StaffRolesManager
+        staffAccounts={staffAccounts}
+        currentAdminId={actor.id}
+      />
     </div>
   );
 }

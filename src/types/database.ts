@@ -256,3 +256,31 @@ export interface ProductReview {
     full_name: string;
   } | null;
 }
+export type DiscountType = "percentage" | "fixed";
+
+export interface Coupon {
+  id: string;
+  code: string;
+  discount_type: DiscountType;
+  discount_value: number;
+  min_order_amount: number;
+  max_discount_amount: number | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  total_usage_limit: number | null;
+  per_customer_limit: number | null;
+  used_count: number;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeliverySettings {
+  id: number;
+  inside_dhaka_fee: number;
+  outside_dhaka_fee: number;
+  free_delivery_threshold: number;
+  updated_by: string | null;
+  updated_at: string;
+}

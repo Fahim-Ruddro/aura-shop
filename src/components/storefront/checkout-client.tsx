@@ -11,17 +11,24 @@ import {
   Lock,
   MapPin,
   ShoppingBag,
+  Tag,
   Truck,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createSavedAddressAction } from "@/actions/addresses";
+import { validateCheckoutCouponAction } from "@/actions/coupons";
 import {
   createStripeCheckoutOrderAction,
   placeOrderAction,
 } from "@/actions/orders";
 import { useCart } from "@/context/cart-context";
-import { calculateCartSummary } from "@/lib/cart-reducer";
-import { SHOP_CONFIG } from "@/lib/config";
+import { calculateCartSubtotal } from "@/lib/cart-reducer";
+import {
+  calculateDeliveryFee,
+  SHOP_CONFIG,
+  type DeliveryFeeConfig,
+} from "@/lib/config";
 import { formatBDT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DeliveryZone, Profile, SavedAddress } from "@/types/database";
@@ -42,11 +49,13 @@ import { Textarea } from "@/components/ui/textarea";
 interface CheckoutClientProps {
   profile: Profile;
   savedAddresses: SavedAddress[];
+  deliveryConfig?: DeliveryFeeConfig;
 }
 
 export function CheckoutClient({
   profile,
   savedAddresses,
+  deliveryConfig = SHOP_CONFIG.delivery,
 }: CheckoutClientProps) {
   const router = useRouter();
   const { items, isLoading, clearCart } = useCart();
@@ -82,6 +91,15 @@ export function CheckoutClient({
   const [saveNewAddress, setSaveNewAddress] = useState(
     savedAddresses.length === 0
   );
+
+  // Coupon state
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountAmount: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
 
   function handleSelectSavedAddress(addr: SavedAddress) {
     setSelectedAddressId(addr.id);
@@ -131,7 +149,51 @@ export function CheckoutClient({
     );
   }
 
-  const summary = calculateCartSummary(items, deliveryZone);
+  const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
+  const subtotal = calculateCartSubtotal(items);
+  const discountAmount = appliedCoupon
+    ? Math.min(appliedCoupon.discountAmount, subtotal)
+    : 0;
+  const netSubtotal = Math.max(subtotal - discountAmount, 0);
+  const deliveryFee = calculateDeliveryFee(
+    netSubtotal,
+    deliveryZone,
+    deliveryConfig
+  );
+  const totalPayable = netSubtotal + deliveryFee;
+
+  async function handleApplyCoupon() {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setCouponError("Enter a promo code first.");
+      return;
+    }
+
+    setIsCheckingCoupon(true);
+    setCouponError(null);
+
+    const res = await validateCheckoutCouponAction(code, subtotal);
+    setIsCheckingCoupon(false);
+
+    if (!res.valid || !res.code) {
+      setAppliedCoupon(null);
+      setCouponError(res.error ?? "Invalid coupon code.");
+      return;
+    }
+
+    setAppliedCoupon({
+      code: res.code,
+      discountAmount: res.discountAmount ?? 0,
+    });
+    setCouponInput(res.code);
+    toast.success(`Coupon ${res.code} applied!`);
+  }
+
+  function handleRemoveCoupon() {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponError(null);
+  }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -153,6 +215,7 @@ export function CheckoutClient({
       delivery_area: deliveryArea.trim() || "Dhanmondi",
       delivery_zone: deliveryZone,
       payment_method: paymentMethod,
+      coupon_code: appliedCoupon?.code ?? null,
       customer_note: customerNote.trim(),
       items: items.map((item) => ({
         product_id: item.productId,
@@ -202,11 +265,10 @@ export function CheckoutClient({
   return (
     <form
       onSubmit={handleSubmit}
-      className="grid gap-8 lg:grid-cols-[1fr_380px]"
+      className="grid gap-8 lg:grid-cols-[1fr_400px]"
     >
       {/* Left: Delivery & Payment Details */}
       <div className="space-y-6">
-        {/* Saved Address Book Selector */}
         {savedAddresses.length > 0 && (
           <Card>
             <CardHeader>
@@ -320,7 +382,12 @@ export function CheckoutClient({
 
             {/* Delivery Zone Selector */}
             <div className="space-y-2">
-              <Label>Delivery Zone</Label>
+              <Label>
+                Delivery Zone{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  (Free delivery on orders {formatBDT(deliveryConfig.freeDeliveryThreshold)}+)
+                </span>
+              </Label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <button
                   type="button"
@@ -344,10 +411,9 @@ export function CheckoutClient({
                     </p>
                   </div>
                   <span className="text-sm font-bold text-emerald-700">
-                    {summary.subtotal >=
-                    SHOP_CONFIG.delivery.freeDeliveryThreshold
+                    {netSubtotal >= deliveryConfig.freeDeliveryThreshold
                       ? "Free"
-                      : formatBDT(SHOP_CONFIG.delivery.insideDhakaFee)}
+                      : formatBDT(deliveryConfig.insideDhakaFee)}
                   </span>
                 </button>
 
@@ -368,10 +434,9 @@ export function CheckoutClient({
                     </p>
                   </div>
                   <span className="text-sm font-bold text-emerald-700">
-                    {summary.subtotal >=
-                    SHOP_CONFIG.delivery.freeDeliveryThreshold
+                    {netSubtotal >= deliveryConfig.freeDeliveryThreshold
                       ? "Free"
-                      : formatBDT(SHOP_CONFIG.delivery.outsideDhakaFee)}
+                      : formatBDT(deliveryConfig.outsideDhakaFee)}
                   </span>
                 </button>
               </div>
@@ -501,17 +566,17 @@ export function CheckoutClient({
         </Card>
       </div>
 
-      {/* Right: Order Review & Place Order */}
+      {/* Right: Order Review, Coupon Box & Place Order */}
       <div>
         <Card className="sticky top-24">
           <CardHeader>
             <CardTitle className="text-lg">
-              Your Order ({summary.itemCount}{" "}
-              {summary.itemCount === 1 ? "item" : "items"})
+              Your Order ({itemCount}{" "}
+              {itemCount === 1 ? "item" : "items"})
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="max-h-64 space-y-3 overflow-y-auto pr-1 text-sm">
+            <div className="max-h-60 space-y-3 overflow-y-auto pr-1 text-sm">
               {items.map((item) => (
                 <div
                   key={item.key}
@@ -535,13 +600,73 @@ export function CheckoutClient({
 
             <Separator />
 
+            {/* Promo / Coupon Code Box */}
+            <div className="space-y-2">
+              <Label htmlFor="checkout-coupon" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Promo / Coupon Code
+              </Label>
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
+                  <span className="flex items-center gap-1.5 font-mono font-semibold text-emerald-800">
+                    <Tag className="h-3.5 w-3.5" />
+                    {appliedCoupon.code}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRemoveCoupon}
+                    aria-label="Remove coupon"
+                    className="rounded p-1 text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    id="checkout-coupon"
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      if (couponError) setCouponError(null);
+                    }}
+                    placeholder="e.g. AURA10"
+                    className="font-mono uppercase"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isCheckingCoupon}
+                    onClick={handleApplyCoupon}
+                  >
+                    {isCheckingCoupon ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Apply"
+                    )}
+                  </Button>
+                </div>
+              )}
+              {couponError && (
+                <p className="text-xs text-destructive">{couponError}</p>
+              )}
+            </div>
+
+            <Separator />
+
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-medium">
-                  {formatBDT(summary.subtotal)}
-                </span>
+                <span className="font-medium">{formatBDT(subtotal)}</span>
               </div>
+
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Discount ({appliedCoupon?.code})</span>
+                  <span className="font-medium">
+                    -{formatBDT(discountAmount)}
+                  </span>
+                </div>
+              )}
 
               <div className="flex justify-between">
                 <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -553,10 +678,10 @@ export function CheckoutClient({
                   )
                 </span>
                 <span className="font-medium">
-                  {summary.deliveryFee === 0 ? (
+                  {deliveryFee === 0 ? (
                     <span className="text-emerald-700">Free (৳0)</span>
                   ) : (
-                    formatBDT(summary.deliveryFee)
+                    formatBDT(deliveryFee)
                   )}
                 </span>
               </div>
@@ -566,7 +691,7 @@ export function CheckoutClient({
               <div className="flex justify-between text-base font-bold">
                 <span>Total Payable</span>
                 <span className="text-emerald-700">
-                  {formatBDT(summary.total)}
+                  {formatBDT(totalPayable)}
                 </span>
               </div>
             </div>
@@ -587,18 +712,18 @@ export function CheckoutClient({
               ) : paymentMethod === "online" ? (
                 <>
                   <Lock className="mr-2 h-4 w-4" />
-                  Pay {formatBDT(summary.total)} with Stripe
+                  Pay {formatBDT(totalPayable)} with Stripe
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="mr-2 h-4 w-4" />
-                  Place COD Order ({formatBDT(summary.total)})
+                  Place COD Order ({formatBDT(totalPayable)})
                 </>
               )}
             </Button>
 
             <p className="text-center text-[11px] text-muted-foreground">
-              Stock is reserved atomically upon order submission.
+              Coupons, delivery charges, and stock are verified securely on the server.
             </p>
           </CardContent>
         </Card>
