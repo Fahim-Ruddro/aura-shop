@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { logAdminActivity } from "@/lib/audit/activity-log";
 import { requireSectionWriteAccess } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 import {
   parseTagsInput,
   productSchema,
@@ -19,7 +20,7 @@ export async function createProductAction(
   values: ProductFormValues
 ): Promise<ProductActionResult> {
   try {
-    await requireSectionWriteAccess("products");
+    const actor = await requireSectionWriteAccess("products");
 
     const parsed = productSchema.safeParse(values);
     if (!parsed.success) {
@@ -67,9 +68,27 @@ export async function createProductAction(
       });
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "product.create",
+      entityType: "product",
+      entityId: createdProduct?.id,
+      entityLabel: parsed.data.name,
+      summary: `Created product "${parsed.data.name}" (${parsed.data.status})`,
+      newValues: {
+        name: parsed.data.name,
+        slug: parsed.data.slug,
+        price: parsed.data.price,
+        sale_price: parsed.data.sale_price,
+        stock: parsed.data.stock,
+        status: parsed.data.status,
+      },
+    });
+
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
     revalidatePath("/admin/categories");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true, productId: createdProduct?.id };
   } catch (err) {
@@ -84,7 +103,7 @@ export async function updateProductAction(
   values: ProductFormValues
 ): Promise<ProductActionResult> {
   try {
-    await requireSectionWriteAccess("products");
+    const actor = await requireSectionWriteAccess("products");
 
     if (!id) {
       return { error: "Product ID is required." };
@@ -96,6 +115,12 @@ export async function updateProductAction(
     }
 
     const supabase = await createClient();
+    const { data: before } = await supabase
+      .from("products")
+      .select("name, price, sale_price, stock, status, category_id")
+      .eq("id", id)
+      .maybeSingle();
+
     const tags = parseTagsInput(parsed.data.tags_input);
 
     const { error } = await supabase
@@ -124,10 +149,29 @@ export async function updateProductAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "product.update",
+      entityType: "product",
+      entityId: id,
+      entityLabel: parsed.data.name,
+      summary: `Updated product "${parsed.data.name}"`,
+      oldValues: before ?? null,
+      newValues: {
+        name: parsed.data.name,
+        price: parsed.data.price,
+        sale_price: parsed.data.sale_price,
+        stock: parsed.data.stock,
+        status: parsed.data.status,
+        category_id: parsed.data.category_id,
+      },
+    });
+
     revalidatePath("/admin/products");
     revalidatePath(`/admin/products/${id}/edit`);
     revalidatePath("/admin/inventory");
     revalidatePath("/admin/categories");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true, productId: id };
   } catch (err) {
@@ -139,13 +183,19 @@ export async function updateProductAction(
 
 export async function archiveProductAction(id: string): Promise<ProductActionResult> {
   try {
-    await requireSectionWriteAccess("products");
+    const actor = await requireSectionWriteAccess("products");
 
     if (!id) {
       return { error: "Product ID is required." };
     }
 
     const supabase = await createClient();
+    const { data: before } = await supabase
+      .from("products")
+      .select("name, status")
+      .eq("id", id)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("products")
       .update({ status: "archived" })
@@ -155,9 +205,21 @@ export async function archiveProductAction(id: string): Promise<ProductActionRes
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "product.archive",
+      entityType: "product",
+      entityId: id,
+      entityLabel: before?.name ?? id,
+      summary: `Archived product "${before?.name ?? id}"`,
+      oldValues: { status: before?.status ?? "active" },
+      newValues: { status: "archived" },
+    });
+
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
     revalidatePath("/admin/categories");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true };
   } catch (err) {

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { logAdminActivity } from "@/lib/audit/activity-log";
 import { requireActionRole, requireSectionWriteAccess } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -30,6 +31,12 @@ export async function updateDeliverySettingsAction(
     }
 
     const supabase = await createClient();
+    const { data: before } = await supabase
+      .from("delivery_settings")
+      .select("inside_dhaka_fee, outside_dhaka_fee, free_delivery_threshold")
+      .eq("id", 1)
+      .maybeSingle();
+
     const { error } = await supabase.from("delivery_settings").upsert({
       id: 1,
       inside_dhaka_fee: parsed.data.inside_dhaka_fee,
@@ -42,7 +49,23 @@ export async function updateDeliverySettingsAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "settings.delivery_update",
+      entityType: "settings",
+      entityId: "delivery_settings",
+      entityLabel: "Delivery Charges",
+      summary: `Updated delivery fees (Dhaka: ৳${parsed.data.inside_dhaka_fee}, Outside: ৳${parsed.data.outside_dhaka_fee}, Free over: ৳${parsed.data.free_delivery_threshold})`,
+      oldValues: before ?? null,
+      newValues: {
+        inside_dhaka_fee: parsed.data.inside_dhaka_fee,
+        outside_dhaka_fee: parsed.data.outside_dhaka_fee,
+        free_delivery_threshold: parsed.data.free_delivery_threshold,
+      },
+    });
+
     revalidatePath("/admin/settings");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/checkout");
     revalidatePath("/cart");
     return { success: true };
@@ -79,19 +102,23 @@ export async function updateUserRoleAction(
 
     const supabase = await createClient();
 
-    if (parsed.data.role !== "admin") {
+    const { data: target } = await supabase
+      .from("profiles")
+      .select("full_name, email, role")
+      .eq("id", parsed.data.user_id)
+      .single();
+
+    if (!target) {
+      return { error: "User profile not found." };
+    }
+
+    if (parsed.data.role !== "admin" && target.role === "admin") {
       const { count } = await supabase
         .from("profiles")
         .select("id", { count: "exact", head: true })
         .eq("role", "admin");
 
-      const { data: target } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", parsed.data.user_id)
-        .single();
-
-      if (target?.role === "admin" && (count ?? 0) <= 1) {
+      if ((count ?? 0) <= 1) {
         return { error: "At least one admin account must remain active." };
       }
     }
@@ -105,9 +132,21 @@ export async function updateUserRoleAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "role.update",
+      entityType: "role",
+      entityId: parsed.data.user_id,
+      entityLabel: target.full_name || target.email,
+      summary: `Changed role for ${target.email} from ${target.role} to ${parsed.data.role}`,
+      oldValues: { role: target.role },
+      newValues: { role: parsed.data.role },
+    });
+
     revalidatePath("/admin/staff");
     revalidatePath("/admin/settings");
     revalidatePath("/admin/customers");
+    revalidatePath("/admin/activity-log");
     return { success: true };
   } catch (err) {
     return {

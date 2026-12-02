@@ -284,3 +284,91 @@ export interface DeliverySettings {
   updated_by: string | null;
   updated_at: string;
 }
+
+export type ActivityEntityType =
+  | "product"
+  | "variant"
+  | "category"
+  | "stock"
+  | "order"
+  | "coupon"
+  | "settings"
+  | "role"
+  | "customer";
+
+export interface ActivityLogEntry {
+  id: string;
+  actor_id: string | null;
+  actor_name: string;
+  actor_email: string;
+  actor_role: string;
+  action_type: string;
+  entity_type: ActivityEntityType;
+  entity_id: string | null;
+  entity_label: string;
+  summary: string;
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface DailySalesPoint {
+  date: string;
+  label: string;
+  orders: number;
+  sales: number;
+}
+
+export interface OrderStatusBreakdownPoint {
+  status: OrderStatus;
+  label: string;
+  count: number;
+}
+
+export interface DashboardMetrics {
+  todays_orders: number;
+  todays_sales: number;
+  pending_orders: number;
+  low_stock_items: number;
+  new_customers_week: number;
+  sales_last_30_days: DailySalesPoint[];
+  orders_by_status: OrderStatusBreakdownPoint[];
+}
+
+export interface ReportProductMetric {
+  product_key: string;
+  product_id: string | null;
+  product_name: string;
+  total_quantity: number;
+  total_revenue: number;
+}
+
+export interface ReportCategoryMetric {
+  category_name: string;
+  units_sold: number;
+  revenue: number;
+}
+
+export interface ReportDailyMetric {
+  date: string;
+  label: string;
+  orders: number;
+  valid_orders: number;
+  revenue: number;
+  discounts: number;
+}
+
+export interface SalesReportData {
+  start_date: string;
+  end_date: string;
+  total_orders: number;
+  valid_orders: number;
+  gross_sales: number;
+  total_discounts: number;
+  delivery_collected: number;
+  average_order_value: number;
+  daily_sales: ReportDailyMetric[];
+  top_by_quantity: ReportProductMetric[];
+  top_by_revenue: ReportProductMetric[];
+  sales_by_category: ReportCategoryMetric[];
+}

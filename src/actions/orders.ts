@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import Stripe from "stripe";
-import { createClient } from "@/lib/supabase/server";
+import { logAdminActivity } from "@/lib/audit/activity-log";
 import { requireSectionWriteAccess } from "@/lib/auth/guards";
 import { sendOrderConfirmationEmail } from "@/lib/email/resend";
+import { createClient } from "@/lib/supabase/server";
 import {
   addOrderNoteSchema,
   checkoutSchema,
@@ -94,6 +95,7 @@ export async function placeOrderAction(
 
     revalidatePath("/");
     revalidatePath("/account/orders");
+    revalidatePath("/admin");
     revalidatePath("/admin/orders");
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
@@ -241,6 +243,7 @@ export async function createStripeCheckoutOrderAction(
 
     revalidatePath("/");
     revalidatePath("/account/orders");
+    revalidatePath("/admin");
     revalidatePath("/admin/orders");
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
@@ -267,7 +270,7 @@ export async function transitionOrderStatusAction(
   note: string
 ): Promise<OrderActionResult> {
   try {
-    await requireSectionWriteAccess("orders");
+    const actor = await requireSectionWriteAccess("orders");
 
     const parsed = transitionOrderSchema.safeParse({
       order_id: orderId,
@@ -286,7 +289,7 @@ export async function transitionOrderStatusAction(
 
     const { data: existingOrder, error: fetchError } = await supabase
       .from("orders")
-      .select("status")
+      .select("order_number, status")
       .eq("id", parsed.data.order_id)
       .single();
 
@@ -311,6 +314,22 @@ export async function transitionOrderStatusAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "order.status_change",
+      entityType: "order",
+      entityId: parsed.data.order_id,
+      entityLabel: existingOrder.order_number,
+      summary: `Changed order ${existingOrder.order_number} from ${existingOrder.status} to ${parsed.data.next_status}`,
+      oldValues: { status: existingOrder.status },
+      newValues: {
+        status: parsed.data.next_status,
+        ...(parsed.data.note ? { note: parsed.data.note } : {}),
+      },
+    });
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/admin/orders");
     revalidatePath(`/admin/orders/${parsed.data.order_id}`);
     revalidatePath(`/admin/orders/${parsed.data.order_id}/invoice`);
@@ -331,7 +350,7 @@ export async function updateOrderPaymentStatusAction(
   paymentStatus: PaymentStatus
 ): Promise<OrderActionResult> {
   try {
-    await requireSectionWriteAccess("orders");
+    const actor = await requireSectionWriteAccess("orders");
 
     const parsed = updatePaymentStatusSchema.safeParse({
       order_id: orderId,
@@ -345,6 +364,12 @@ export async function updateOrderPaymentStatusAction(
     }
 
     const supabase = await createClient();
+    const { data: beforeOrder } = await supabase
+      .from("orders")
+      .select("order_number, payment_status")
+      .eq("id", parsed.data.order_id)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("orders")
       .update({ payment_status: parsed.data.payment_status })
@@ -354,6 +379,18 @@ export async function updateOrderPaymentStatusAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "order.payment_change",
+      entityType: "order",
+      entityId: parsed.data.order_id,
+      entityLabel: beforeOrder?.order_number ?? parsed.data.order_id,
+      summary: `Updated payment status on ${beforeOrder?.order_number ?? parsed.data.order_id} to ${parsed.data.payment_status}`,
+      oldValues: { payment_status: beforeOrder?.payment_status ?? null },
+      newValues: { payment_status: parsed.data.payment_status },
+    });
+
+    revalidatePath("/admin/activity-log");
     revalidatePath("/admin/orders");
     revalidatePath(`/admin/orders/${parsed.data.order_id}`);
     revalidatePath(`/admin/orders/${parsed.data.order_id}/invoice`);
@@ -387,6 +424,12 @@ export async function addInternalOrderNoteAction(
     }
 
     const supabase = await createClient();
+    const { data: orderRow } = await supabase
+      .from("orders")
+      .select("order_number")
+      .eq("id", parsed.data.order_id)
+      .maybeSingle();
+
     const { error } = await supabase.from("order_notes").insert({
       order_id: parsed.data.order_id,
       author_id: profile.id,
@@ -397,6 +440,17 @@ export async function addInternalOrderNoteAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor: profile,
+      actionType: "order.note_add",
+      entityType: "order",
+      entityId: parsed.data.order_id,
+      entityLabel: orderRow?.order_number ?? parsed.data.order_id,
+      summary: `Added internal note on ${orderRow?.order_number ?? parsed.data.order_id}`,
+      newValues: { note: parsed.data.note },
+    });
+
+    revalidatePath("/admin/activity-log");
     revalidatePath(`/admin/orders/${parsed.data.order_id}`);
     return { success: true };
   } catch (err) {

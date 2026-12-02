@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { logAdminActivity } from "@/lib/audit/activity-log";
 import { requireSectionWriteAccess } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 
 export interface CustomerActionResult {
   success?: boolean;
@@ -28,7 +29,7 @@ export async function toggleCustomerBlockAction(
 
     const { data: targetProfile, error: fetchError } = await supabase
       .from("profiles")
-      .select("id, role")
+      .select("id, full_name, email, role, is_blocked")
       .eq("id", customerId)
       .single();
 
@@ -51,8 +52,20 @@ export async function toggleCustomerBlockAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: shouldBlock ? "customer.block" : "customer.unblock",
+      entityType: "customer",
+      entityId: customerId,
+      entityLabel: targetProfile.full_name || targetProfile.email,
+      summary: `${shouldBlock ? "Blocked" : "Unblocked"} customer ${targetProfile.email}`,
+      oldValues: { is_blocked: targetProfile.is_blocked },
+      newValues: { is_blocked: shouldBlock },
+    });
+
     revalidatePath("/admin/customers");
     revalidatePath(`/admin/customers/${customerId}`);
+    revalidatePath("/admin/activity-log");
     return { success: true };
   } catch (err) {
     return {
