@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { logAdminActivity } from "@/lib/audit/activity-log";
 import { requireSectionWriteAccess } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -36,10 +37,14 @@ export async function createCouponAction(
     }
 
     const supabase = await createClient();
-    const { error } = await supabase.from("coupons").insert({
-      ...parsed.data,
-      created_by: actor.id,
-    });
+    const { data: created, error } = await supabase
+      .from("coupons")
+      .insert({
+        ...parsed.data,
+        created_by: actor.id,
+      })
+      .select("id")
+      .single();
 
     if (error) {
       if (error.code === "23505") {
@@ -48,7 +53,24 @@ export async function createCouponAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "coupon.create",
+      entityType: "coupon",
+      entityId: created?.id,
+      entityLabel: parsed.data.code,
+      summary: `Created coupon "${parsed.data.code}" (${parsed.data.discount_type}: ${parsed.data.discount_value})`,
+      newValues: {
+        code: parsed.data.code,
+        discount_type: parsed.data.discount_type,
+        discount_value: parsed.data.discount_value,
+        min_order_amount: parsed.data.min_order_amount,
+        is_active: parsed.data.is_active,
+      },
+    });
+
     revalidatePath("/admin/coupons");
+    revalidatePath("/admin/activity-log");
     return { success: true };
   } catch (err) {
     return {
@@ -62,7 +84,7 @@ export async function updateCouponAction(
   values: CouponFormInput
 ): Promise<CouponActionResult> {
   try {
-    await requireSectionWriteAccess("coupons");
+    const actor = await requireSectionWriteAccess("coupons");
     const parsed = couponFormSchema.safeParse(values);
 
     if (!parsed.success) {
@@ -72,6 +94,12 @@ export async function updateCouponAction(
     }
 
     const supabase = await createClient();
+    const { data: before } = await supabase
+      .from("coupons")
+      .select("code, discount_type, discount_value, min_order_amount, max_discount_amount, is_active")
+      .eq("id", couponId)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("coupons")
       .update(parsed.data)
@@ -84,7 +112,26 @@ export async function updateCouponAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "coupon.update",
+      entityType: "coupon",
+      entityId: couponId,
+      entityLabel: parsed.data.code,
+      summary: `Updated coupon "${parsed.data.code}"`,
+      oldValues: before ?? null,
+      newValues: {
+        code: parsed.data.code,
+        discount_type: parsed.data.discount_type,
+        discount_value: parsed.data.discount_value,
+        min_order_amount: parsed.data.min_order_amount,
+        max_discount_amount: parsed.data.max_discount_amount,
+        is_active: parsed.data.is_active,
+      },
+    });
+
     revalidatePath("/admin/coupons");
+    revalidatePath("/admin/activity-log");
     return { success: true };
   } catch (err) {
     return {
@@ -98,9 +145,15 @@ export async function toggleCouponStatusAction(
   isActive: boolean
 ): Promise<CouponActionResult> {
   try {
-    await requireSectionWriteAccess("coupons");
+    const actor = await requireSectionWriteAccess("coupons");
 
     const supabase = await createClient();
+    const { data: before } = await supabase
+      .from("coupons")
+      .select("code, is_active")
+      .eq("id", couponId)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("coupons")
       .update({ is_active: isActive })
@@ -110,7 +163,19 @@ export async function toggleCouponStatusAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "coupon.toggle",
+      entityType: "coupon",
+      entityId: couponId,
+      entityLabel: before?.code ?? couponId,
+      summary: `${isActive ? "Enabled" : "Disabled"} coupon "${before?.code ?? couponId}"`,
+      oldValues: { is_active: before?.is_active ?? !isActive },
+      newValues: { is_active: isActive },
+    });
+
     revalidatePath("/admin/coupons");
+    revalidatePath("/admin/activity-log");
     return { success: true };
   } catch (err) {
     return {

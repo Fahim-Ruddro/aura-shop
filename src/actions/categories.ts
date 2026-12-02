@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { logAdminActivity } from "@/lib/audit/activity-log";
 import { requireSectionWriteAccess } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 import { categorySchema, type CategoryFormValues } from "@/lib/validations/catalog";
 
 export interface ActionResult {
@@ -14,7 +15,7 @@ export async function createCategoryAction(
   values: CategoryFormValues
 ): Promise<ActionResult> {
   try {
-    await requireSectionWriteAccess("categories");
+    const actor = await requireSectionWriteAccess("categories");
 
     const parsed = categorySchema.safeParse(values);
     if (!parsed.success) {
@@ -22,14 +23,18 @@ export async function createCategoryAction(
     }
 
     const supabase = await createClient();
-    const { error } = await supabase.from("categories").insert({
-      name: parsed.data.name,
-      slug: parsed.data.slug,
-      description: parsed.data.description,
-      image_url: parsed.data.image_url || null,
-      display_order: parsed.data.display_order,
-      is_active: parsed.data.is_active,
-    });
+    const { data: created, error } = await supabase
+      .from("categories")
+      .insert({
+        name: parsed.data.name,
+        slug: parsed.data.slug,
+        description: parsed.data.description,
+        image_url: parsed.data.image_url || null,
+        display_order: parsed.data.display_order,
+        is_active: parsed.data.is_active,
+      })
+      .select("id")
+      .single();
 
     if (error) {
       if (error.code === "23505") {
@@ -38,8 +43,23 @@ export async function createCategoryAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "category.create",
+      entityType: "category",
+      entityId: created?.id,
+      entityLabel: parsed.data.name,
+      summary: `Created category "${parsed.data.name}"`,
+      newValues: {
+        name: parsed.data.name,
+        slug: parsed.data.slug,
+        is_active: parsed.data.is_active,
+      },
+    });
+
     revalidatePath("/admin/categories");
     revalidatePath("/admin/products");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true };
   } catch (err) {
@@ -54,7 +74,7 @@ export async function updateCategoryAction(
   values: CategoryFormValues
 ): Promise<ActionResult> {
   try {
-    await requireSectionWriteAccess("categories");
+    const actor = await requireSectionWriteAccess("categories");
 
     if (!id) {
       return { error: "Category ID is required." };
@@ -66,6 +86,12 @@ export async function updateCategoryAction(
     }
 
     const supabase = await createClient();
+    const { data: before } = await supabase
+      .from("categories")
+      .select("name, slug, display_order, is_active")
+      .eq("id", id)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("categories")
       .update({
@@ -85,8 +111,25 @@ export async function updateCategoryAction(
       return { error: error.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "category.update",
+      entityType: "category",
+      entityId: id,
+      entityLabel: parsed.data.name,
+      summary: `Updated category "${parsed.data.name}"`,
+      oldValues: before ?? null,
+      newValues: {
+        name: parsed.data.name,
+        slug: parsed.data.slug,
+        display_order: parsed.data.display_order,
+        is_active: parsed.data.is_active,
+      },
+    });
+
     revalidatePath("/admin/categories");
     revalidatePath("/admin/products");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true };
   } catch (err) {
@@ -98,7 +141,7 @@ export async function updateCategoryAction(
 
 export async function deleteCategoryAction(id: string): Promise<ActionResult> {
   try {
-    await requireSectionWriteAccess("categories");
+    const actor = await requireSectionWriteAccess("categories");
 
     if (!id) {
       return { error: "Category ID is required." };
@@ -106,7 +149,6 @@ export async function deleteCategoryAction(id: string): Promise<ActionResult> {
 
     const supabase = await createClient();
 
-    // Prevent deleting a category that still has products (including draft or archived)
     const { count, error: countError } = await supabase
       .from("products")
       .select("id", { count: "exact", head: true })
@@ -124,6 +166,12 @@ export async function deleteCategoryAction(id: string): Promise<ActionResult> {
       };
     }
 
+    const { data: before } = await supabase
+      .from("categories")
+      .select("name, slug")
+      .eq("id", id)
+      .maybeSingle();
+
     const { error: deleteError } = await supabase
       .from("categories")
       .delete()
@@ -133,8 +181,19 @@ export async function deleteCategoryAction(id: string): Promise<ActionResult> {
       return { error: deleteError.message };
     }
 
+    await logAdminActivity({
+      actor,
+      actionType: "category.delete",
+      entityType: "category",
+      entityId: id,
+      entityLabel: before?.name ?? id,
+      summary: `Deleted empty category "${before?.name ?? id}"`,
+      oldValues: before ?? null,
+    });
+
     revalidatePath("/admin/categories");
     revalidatePath("/admin/products");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true };
   } catch (err) {

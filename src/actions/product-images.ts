@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { logAdminActivity } from "@/lib/audit/activity-log";
 import { requireSectionWriteAccess } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 import {
   productImageSchema,
   type ProductImageFormValues,
@@ -47,7 +48,7 @@ export async function addProductImageAction(
   values: ProductImageFormValues
 ): Promise<ImageActionResult> {
   try {
-    await requireSectionWriteAccess("products");
+    const actor = await requireSectionWriteAccess("products");
 
     if (!productId) {
       return { error: "Product ID is required." };
@@ -89,8 +90,19 @@ export async function addProductImageAction(
 
     await syncPrimaryImageToProduct(productId);
 
+    await logAdminActivity({
+      actor,
+      actionType: "product.image_add",
+      entityType: "product",
+      entityId: productId,
+      entityLabel: parsed.data.alt_text || "Product Image",
+      summary: "Added product gallery image",
+      newValues: { image_url: parsed.data.image_url, is_primary: makePrimary },
+    });
+
     revalidatePath(`/admin/products/${productId}/edit`);
     revalidatePath("/admin/products");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true };
   } catch (err) {
@@ -105,7 +117,7 @@ export async function setPrimaryProductImageAction(
   productId: string
 ): Promise<ImageActionResult> {
   try {
-    await requireSectionWriteAccess("products");
+    const actor = await requireSectionWriteAccess("products");
 
     const supabase = await createClient();
 
@@ -126,8 +138,18 @@ export async function setPrimaryProductImageAction(
 
     await syncPrimaryImageToProduct(productId);
 
+    await logAdminActivity({
+      actor,
+      actionType: "product.image_primary",
+      entityType: "product",
+      entityId: productId,
+      entityLabel: imageId,
+      summary: "Set primary product gallery image",
+    });
+
     revalidatePath(`/admin/products/${productId}/edit`);
     revalidatePath("/admin/products");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true };
   } catch (err) {
@@ -192,7 +214,7 @@ export async function deleteProductImageAction(
   productId: string
 ): Promise<ImageActionResult> {
   try {
-    await requireSectionWriteAccess("products");
+    const actor = await requireSectionWriteAccess("products");
 
     const supabase = await createClient();
     const { error } = await supabase
@@ -207,8 +229,18 @@ export async function deleteProductImageAction(
 
     await syncPrimaryImageToProduct(productId);
 
+    await logAdminActivity({
+      actor,
+      actionType: "product.image_delete",
+      entityType: "product",
+      entityId: productId,
+      entityLabel: imageId,
+      summary: "Removed product gallery image",
+    });
+
     revalidatePath(`/admin/products/${productId}/edit`);
     revalidatePath("/admin/products");
+    revalidatePath("/admin/activity-log");
     revalidatePath("/");
     return { success: true };
   } catch (err) {

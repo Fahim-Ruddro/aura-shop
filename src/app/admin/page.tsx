@@ -1,7 +1,19 @@
-import { CheckCircle2, ShieldAlert, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Clock,
+  DollarSign,
+  ShieldAlert,
+  ShoppingBag,
+  UserPlus,
+} from "lucide-react";
 import { requireAdminPageAccess } from "@/lib/auth/guards";
-import { getVisibleNavItems } from "@/lib/auth/permissions";
+import { getAdminDashboardData } from "@/lib/data/analytics";
+import { formatBDT } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -9,6 +21,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { DashboardCharts } from "@/components/admin/dashboard/dashboard-charts";
+import { ORDER_STATUS_STYLES } from "@/components/admin/orders/orders-table";
 
 interface AdminDashboardPageProps {
   searchParams: Promise<{ error?: string }>;
@@ -19,7 +41,7 @@ export default async function AdminDashboardPage({
 }: AdminDashboardPageProps) {
   const params = await searchParams;
   const profile = await requireAdminPageAccess("dashboard");
-  const visibleSections = getVisibleNavItems(profile.role);
+  const { metrics, recentOrders, lowStockRows } = await getAdminDashboardData();
 
   return (
     <div className="space-y-6">
@@ -32,60 +54,253 @@ export default async function AdminDashboardPage({
           <div>
             <p className="font-semibold">Restricted Section</p>
             <p>
-              Your current role (<strong>{profile.role}</strong>) does not have permission
-              to open that admin page.
+              Your current role (<strong>{profile.role}</strong>) does not have
+              permission to open that admin page.
             </p>
           </div>
         </div>
       )}
 
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Welcome back, {profile.full_name || profile.email}. Here is your Aura Shop
-          workspace overview.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+          <p className="text-sm text-muted-foreground">
+            Welcome back, {profile.full_name || profile.email}. Real-time metrics
+            computed in PostgreSQL.
+          </p>
+        </div>
+
+        <Badge className="bg-emerald-600 uppercase text-white hover:bg-emerald-600">
+          Role: {profile.role}
+        </Badge>
       </div>
 
-      {/* Role & Security Verification Card */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <ShieldCheck className="h-5 w-5 text-emerald-600" />
-              Active Role & Access Protection
-            </CardTitle>
-            <Badge className="bg-emerald-600 uppercase text-white hover:bg-emerald-600">
-              Role: {profile.role}
-            </Badge>
-          </div>
-          <CardDescription>
-            Protected across Next.js Proxy, Server Components/Actions, and Supabase
-            Row-Level Security (RLS).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <p className="mb-2 text-sm font-medium">
-              Sections enabled for your role ({visibleSections.length} of 10):
+      {/* 5 KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>Today&apos;s Orders</CardDescription>
+            <ShoppingBag className="h-4 w-4 text-emerald-600" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{metrics.todays_orders}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Placed today (Dhaka time)
             </p>
-            <div className="flex flex-wrap gap-2">
-              {visibleSections.map((item) => (
-                <Badge key={item.key} variant="secondary" className="gap-1.5 py-1">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                  {item.label}
-                  {item.readOnlyRoles?.includes(profile.role) ? " (View only)" : ""}
-                </Badge>
-              ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>Today&apos;s Sales</CardDescription>
+            <DollarSign className="h-4 w-4 text-emerald-600" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-emerald-700">
+              {formatBDT(metrics.todays_sales)}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Excludes cancelled/returned
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>Awaiting Confirmation</CardDescription>
+            <Clock className="h-4 w-4 text-amber-600" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-amber-700">
+              {metrics.pending_orders}
+            </p>
+            <Link
+              href="/admin/orders?status=pending"
+              className="mt-1 inline-flex items-center text-xs font-medium text-emerald-700 hover:underline"
+            >
+              Review pending orders
+              <ArrowRight className="ml-1 h-3 w-3" />
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>Low-Stock Items</CardDescription>
+            <AlertTriangle className="h-4 w-4 text-rose-600" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-rose-700">
+              {metrics.low_stock_items}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Stock at 5 units or fewer
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>New Customers (7d)</CardDescription>
+            <UserPlus className="h-4 w-4 text-emerald-600" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{metrics.new_customers_week}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Joined in the last 7 days
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 30-Day Sales Line Chart & Orders by Status Bar Chart */}
+      <DashboardCharts
+        salesLast30Days={metrics.sales_last_30_days}
+        ordersByStatus={metrics.orders_by_status}
+      />
+
+      {/* Recent Orders (Latest 10) & Low-Stock Items Tables */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base">Recent Orders (Latest 10)</CardTitle>
+              <CardDescription>
+                Click any order to view items or advance status.
+              </CardDescription>
             </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Live KPI cards (Today&apos;s Orders, Today&apos;s Sales in BDT ৳, Pending
-            Orders, Low-Stock Items, and 30-day charts) will connect here as we build
-            Products, Orders, and Reports in Days 2–6.
-          </p>
-        </CardContent>
-      </Card>
+            <Link
+              href="/admin/orders"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              View All
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {recentOrders.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No orders placed yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order #</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Total</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recentOrders.map((ord) => (
+                      <TableRow key={ord.id}>
+                        <TableCell className="font-mono text-xs font-semibold">
+                          <Link
+                            href={`/admin/orders/${ord.id}`}
+                            className="text-emerald-700 hover:underline"
+                          >
+                            {ord.order_number}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <p className="font-medium">{ord.customer_name}</p>
+                          <p className="text-muted-foreground">
+                            {ord.customer_phone}
+                          </p>
+                        </TableCell>
+                        <TableCell className="text-xs font-semibold">
+                          {formatBDT(ord.total_amount)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            className={cn(
+                              "capitalize text-[11px]",
+                              ORDER_STATUS_STYLES[ord.status]
+                            )}
+                          >
+                            {ord.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base">Low-Stock Items</CardTitle>
+              <CardDescription>
+                Active products or sizes with 5 or fewer units left.
+              </CardDescription>
+            </div>
+            <Link
+              href="/admin/inventory"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Inventory
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {lowStockRows.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                All active products and sizes are well-stocked.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Product / Size</TableHead>
+                      <TableHead>SKU</TableHead>
+                      <TableHead className="text-right">Stock</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {lowStockRows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="text-xs">
+                          <Link
+                            href={`/admin/products/${row.productId}/edit`}
+                            className="font-medium text-emerald-700 hover:underline"
+                          >
+                            {row.productName}
+                          </Link>
+                          {row.variantName && (
+                            <span className="block text-muted-foreground">
+                              Size: {row.variantName}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {row.sku}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Badge
+                            variant={row.stock === 0 ? "destructive" : "outline"}
+                            className={
+                              row.stock > 0
+                                ? "border-amber-300 bg-amber-50 text-amber-900"
+                                : ""
+                            }
+                          >
+                            {row.stock} left
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
