@@ -9,6 +9,7 @@ export type AdminSection =
   | "customers"
   | "coupons"
   | "reports"
+  | "staff"
   | "settings"
   | "activity-log";
 
@@ -72,6 +73,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     label: "Reports",
     href: "/admin/reports",
     allowedRoles: ["manager", "admin"],
+  },
+  {
+    key: "staff",
+    label: "Staff",
+    href: "/admin/staff",
+    allowedRoles: ["admin"],
   },
   {
     key: "settings",

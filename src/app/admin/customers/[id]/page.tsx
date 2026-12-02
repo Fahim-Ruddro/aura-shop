@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Eye, Mail, Phone, ShoppingBag } from "lucide-react";
+import { ArrowLeft, Eye, Mail, MapPin, Phone, ShoppingBag } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdminPageAccess } from "@/lib/auth/guards";
 import { canWriteSection } from "@/lib/auth/permissions";
 import { formatBDT } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Order, Profile } from "@/types/database";
+import type { Order, Profile, SavedAddress } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -43,20 +43,27 @@ export default async function AdminCustomerDetailPage({
 
   const supabase = await createClient();
 
-  const [{ data: customerData }, { data: ordersData }] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", id).single(),
-    supabase
-      .from("orders")
-      .select("*")
-      .eq("customer_id", id)
-      .order("created_at", { ascending: false }),
-  ]);
+  const [{ data: customerData }, { data: addressesData }, { data: ordersData }] =
+    await Promise.all([
+      supabase.from("profiles").select("*").eq("id", id).single(),
+      supabase
+        .from("addresses")
+        .select("*")
+        .eq("user_id", id)
+        .order("is_default", { ascending: false }),
+      supabase
+        .from("orders")
+        .select("*")
+        .eq("customer_id", id)
+        .order("created_at", { ascending: false }),
+    ]);
 
   if (!customerData) {
     notFound();
   }
 
   const customer = customerData as Profile;
+  const savedAddresses = (addressesData ?? []) as SavedAddress[];
   const orders = (ordersData ?? []) as Order[];
 
   const nonCancelledOrders = orders.filter(
@@ -150,6 +157,55 @@ export default async function AdminCustomerDetailPage({
         </Card>
       </div>
 
+      {/* Saved Delivery Addresses */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <MapPin className="h-4 w-4 text-emerald-600" />
+            Saved Addresses ({savedAddresses.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {savedAddresses.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No saved delivery addresses on file.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {savedAddresses.map((addr) => (
+                <div
+                  key={addr.id}
+                  className="rounded-lg border bg-muted/20 p-3.5 text-sm"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                      {addr.label}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="outline" className="text-[10px]">
+                        {addr.delivery_zone === "inside_dhaka"
+                          ? "Inside Dhaka"
+                          : "Outside Dhaka"}
+                      </Badge>
+                      {addr.is_default && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          Default
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  <p className="mt-1.5 font-semibold">{addr.full_name}</p>
+                  <p className="text-xs text-muted-foreground">{addr.phone}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {addr.address_line}, {addr.area}, {addr.city}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Customer Order History */}
       <Card>
         <CardHeader>
@@ -170,6 +226,7 @@ export default async function AdminCustomerDetailPage({
                   <TableRow>
                     <TableHead>Order #</TableHead>
                     <TableHead>Date</TableHead>
+                    <TableHead>Coupon</TableHead>
                     <TableHead>Total (BDT)</TableHead>
                     <TableHead>Payment</TableHead>
                     <TableHead>Status</TableHead>
@@ -187,6 +244,9 @@ export default async function AdminCustomerDetailPage({
                           dateStyle: "medium",
                           timeStyle: "short",
                         })}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {ord.coupon_code || "—"}
                       </TableCell>
                       <TableCell className="font-semibold">
                         {formatBDT(ord.total_amount)}

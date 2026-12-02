@@ -230,6 +230,7 @@ export function StorefrontCatalog({
         delivery_area: deliveryZone === "inside_dhaka" ? "Dhaka City" : "District",
         delivery_zone: deliveryZone,
         payment_method: paymentMethod,
+        coupon_code: null,
         customer_note: customerNote,
         items: cart.map((line) => ({
           product_id: line.productId,
@@ -263,7 +264,7 @@ export function StorefrontCatalog({
           </span>
           {cartItemCount > 0 && (
             <span className="ml-2 font-semibold text-emerald-700">
-              • Subtotal: {formatBDT(subtotal)}
+              - Subtotal: {formatBDT(subtotal)}
             </span>
           )}
         </div>

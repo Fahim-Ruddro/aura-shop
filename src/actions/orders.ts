@@ -54,6 +54,7 @@ export async function placeOrderAction(
         p_payment_method: parsed.data.payment_method,
         p_customer_note: parsed.data.customer_note,
         p_items: parsed.data.items,
+        p_coupon_code: parsed.data.coupon_code || null,
       }
     );
 
@@ -97,6 +98,7 @@ export async function placeOrderAction(
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
     revalidatePath("/admin/customers");
+    revalidatePath("/admin/coupons");
     return { success: true, orderId: createdOrderId };
   } catch (err) {
     return {
@@ -149,6 +151,7 @@ export async function createStripeCheckoutOrderAction(
         p_payment_method: "online",
         p_customer_note: parsed.data.customer_note,
         p_items: parsed.data.items,
+        p_coupon_code: parsed.data.coupon_code || null,
       }
     );
 
@@ -161,7 +164,7 @@ export async function createStripeCheckoutOrderAction(
     const { data: createdOrder, error: orderFetchError } = await supabase
       .from("orders")
       .select(
-        "id, order_number, customer_email, delivery_charge, order_items(product_name, variant_name, quantity, unit_price)"
+        "id, order_number, customer_email, discount_amount, coupon_code, delivery_charge, order_items(product_name, variant_name, quantity, unit_price)"
       )
       .eq("id", createdOrderId)
       .single();
@@ -205,10 +208,25 @@ export async function createStripeCheckoutOrderAction(
       });
     }
 
+    const discountAmount = Number(createdOrder.discount_amount ?? 0);
+    let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
+    if (discountAmount > 0) {
+      const stripeCoupon = await stripe.coupons.create({
+        amount_off: Math.round(discountAmount * 100),
+        currency: "bdt",
+        duration: "once",
+        name: createdOrder.coupon_code
+          ? `Promo (${createdOrder.coupon_code})`
+          : "Order Discount",
+      });
+      discounts = [{ coupon: stripeCoupon.id }];
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       customer_email: createdOrder.customer_email,
       line_items: lineItems,
+      ...(discounts ? { discounts } : {}),
       metadata: {
         order_id: createdOrder.id,
         order_number: createdOrder.order_number,
@@ -226,6 +244,7 @@ export async function createStripeCheckoutOrderAction(
     revalidatePath("/admin/orders");
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
+    revalidatePath("/admin/coupons");
 
     return {
       success: true,

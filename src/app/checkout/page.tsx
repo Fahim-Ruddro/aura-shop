@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentProfile } from "@/lib/auth/guards";
 import { getUserSavedAddresses } from "@/lib/data/customer";
 import { getActiveCategories } from "@/lib/data/products";
+import { getDeliveryFeeConfig } from "@/lib/data/settings";
 import { CheckoutClient } from "@/components/storefront/checkout-client";
 import { StorefrontFooter } from "@/components/storefront/storefront-footer";
 import { StorefrontHeader } from "@/components/storefront/storefront-header";
@@ -19,9 +20,10 @@ export default async function CheckoutPage() {
     redirect("/login?next=/checkout");
   }
 
-  const [categories, savedAddresses] = await Promise.all([
+  const [categories, savedAddresses, deliveryConfig] = await Promise.all([
     getActiveCategories(),
     getUserSavedAddresses(profile.id),
+    getDeliveryFeeConfig(),
   ]);
 
   return (
@@ -34,11 +36,15 @@ export default async function CheckoutPage() {
             Checkout
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Confirm your shipping address, delivery zone, and payment method.
+            Confirm your shipping address, delivery zone, promo code, and payment method.
           </p>
         </div>
 
-        <CheckoutClient profile={profile} savedAddresses={savedAddresses} />
+        <CheckoutClient
+          profile={profile}
+          savedAddresses={savedAddresses}
+          deliveryConfig={deliveryConfig}
+        />
       </main>
 
       <StorefrontFooter />

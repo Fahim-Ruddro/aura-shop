@@ -14,6 +14,7 @@ import {
   Menu,
   Package,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Store,
   TicketPercent,
@@ -45,6 +46,7 @@ const SECTION_ICONS: Record<AdminSection, React.ComponentType<{ className?: stri
   customers: Users,
   coupons: TicketPercent,
   reports: BarChart3,
+  staff: ShieldCheck,
   settings: Settings,
   "activity-log": Activity,
 };

@@ -1,29 +1,31 @@
 import { requireAdminPageAccess } from "@/lib/auth/guards";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { canWriteSection } from "@/lib/auth/permissions";
+import { createClient } from "@/lib/supabase/server";
+import type { Coupon } from "@/types/database";
+import { CouponsManager } from "@/components/admin/coupons/coupons-manager";
 
 export default async function AdminCouponsPage() {
-  await requireAdminPageAccess("coupons");
+  const actor = await requireAdminPageAccess("coupons");
+  const canWrite = canWriteSection(actor.role, "coupons");
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("coupons")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  const coupons = (data ?? []) as Coupon[];
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Coupons</h1>
         <p className="text-sm text-muted-foreground">
-          Create and manage promotional discount codes and usage limits.
+          Create and manage percentage or fixed BDT discount codes and customer usage limits.
         </p>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Promotions & Coupons (Day 5)</CardTitle>
-          <CardDescription>
-            Percentage and fixed BDT coupons with server-side checkout validation are
-            scheduled for Day 5.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          No coupons created yet.
-        </CardContent>
-      </Card>
+
+      <CouponsManager coupons={coupons} canWrite={canWrite} />
     </div>
   );
 }

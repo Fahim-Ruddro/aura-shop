@@ -56,6 +56,13 @@ export const checkoutSchema = z.object({
     .default("Dhanmondi"),
   delivery_zone: z.enum(["inside_dhaka", "outside_dhaka"]),
   payment_method: z.enum(["cod", "online", "bkash", "nagad", "card"]),
+  coupon_code: z
+    .string()
+    .trim()
+    .max(40, "Coupon code is too long.")
+    .optional()
+    .nullable()
+    .default(null),
   customer_note: z
     .string()
     .trim()
