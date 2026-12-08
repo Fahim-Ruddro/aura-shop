@@ -14,8 +14,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
+  FileSpreadsheet,
   ImageIcon,
   Loader2,
   Package,
@@ -25,7 +27,10 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
-import { archiveProductAction } from "@/actions/products";
+import {
+  archiveProductAction,
+  bulkArchiveProductsAction,
+} from "@/actions/products";
 import { formatBDT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -59,6 +64,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ProductCsvImportDialog } from "@/components/admin/products/product-csv-import-dialog";
 
 export type ProductSortField = "name" | "price" | "stock" | "created_at";
 export type SortDirection = "asc" | "desc";
@@ -100,21 +106,41 @@ export function ProductsTable({
   const pathname = usePathname();
   const currentSearchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-
   const [searchInput, setSearchInput] = useState(searchQuery);
   const [archiveTarget, setArchiveTarget] = useState<ProductWithCategory | null>(
     null
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkArchiveConfirmOpen, setBulkArchiveConfirmOpen] = useState(false);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   useEffect(() => {
     setSearchInput(searchQuery);
   }, [searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const visibleIds = products.map((p) => p.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  function toggleSelectAll() {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  }
+
+  function toggleRow(productId: string) {
+    setSelectedIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId]
+    );
+  }
 
   function updateUrlParams(updates: Record<string, string | null>) {
     const params = new URLSearchParams(currentSearchParams.toString());
-
     for (const [key, value] of Object.entries(updates)) {
       if (value === null || value === "" || value === "all") {
         params.delete(key);
@@ -122,7 +148,6 @@ export function ProductsTable({
         params.set(key, value);
       }
     }
-
     const queryString = params.toString();
     router.push(queryString ? `${pathname}?${queryString}` : pathname);
   }
@@ -145,22 +170,66 @@ export function ProductsTable({
 
   function confirmArchiveProduct() {
     if (!archiveTarget) return;
-
     startTransition(async () => {
       const result = await archiveProductAction(archiveTarget.id);
       if (result.error) {
         toast.error(result.error);
         return;
       }
-
-      toast.success(`"${archiveTarget.name}" has been archived and hidden from the shop.`);
+      toast.success(
+        `"${archiveTarget.name}" has been archived and hidden from the shop.`
+      );
       setArchiveTarget(null);
       router.refresh();
     });
   }
 
+  function confirmBulkArchive() {
+    if (selectedIds.length === 0) return;
+    startTransition(async () => {
+      const res = await bulkArchiveProductsAction(selectedIds);
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`Archived ${res.archivedCount} product(s).`);
+      setSelectedIds([]);
+      setBulkArchiveConfirmOpen(false);
+      router.refresh();
+    });
+  }
+
   const columns = useMemo<ColumnDef<ProductWithCategory>[]>(() => {
-    const baseColumns: ColumnDef<ProductWithCategory>[] = [
+    const baseColumns: ColumnDef<ProductWithCategory>[] = [];
+
+    if (canEdit) {
+      baseColumns.push({
+        id: "select",
+        header: () => (
+          <input
+            type="checkbox"
+            checked={allVisibleSelected}
+            onChange={toggleSelectAll}
+            aria-label="Select all products on this page"
+            className="h-4 w-4 rounded border-input accent-emerald-600"
+          />
+        ),
+        cell: ({ row }) => {
+          const product = row.original;
+          return (
+            <input
+              type="checkbox"
+              checked={selectedIds.includes(product.id)}
+              onChange={() => toggleRow(product.id)}
+              aria-label={`Select ${product.name}`}
+              className="h-4 w-4 rounded border-input accent-emerald-600"
+            />
+          );
+        },
+      });
+    }
+
+    baseColumns.push(
       {
         id: "image",
         header: "Image",
@@ -243,11 +312,11 @@ export function ProductsTable({
         cell: ({ row }) => {
           const product = row.original;
           const hasSale =
-            product.sale_price !== null && Number(product.sale_price) < Number(product.price);
-
+            product.sale_price !== null &&
+            Number(product.sale_price) < Number(product.price);
           return hasSale ? (
             <div>
-              <p className="font-semibold text-emerald-700">
+              <p className="font-semibold text-emerald-700 dark:text-emerald-400">
                 {formatBDT(product.sale_price)}
               </p>
               <p className="text-xs text-muted-foreground line-through">
@@ -285,7 +354,10 @@ export function ProductsTable({
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm">{stock}</span>
               {stock <= 5 && (
-                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                <Badge
+                  variant="outline"
+                  className="border-amber-300 bg-amber-50 text-[10px] text-amber-800"
+                >
                   Low
                 </Badge>
               )}
@@ -304,8 +376,8 @@ export function ProductsTable({
             </Badge>
           );
         },
-      },
-    ];
+      }
+    );
 
     if (canEdit) {
       baseColumns.push({
@@ -342,7 +414,7 @@ export function ProductsTable({
 
     return baseColumns;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canEdit, sortField, sortDir]);
+  }, [canEdit, sortField, sortDir, selectedIds, allVisibleSelected]);
 
   const table = useReactTable({
     data: products,
@@ -364,22 +436,31 @@ export function ProductsTable({
               Product Catalog ({totalCount})
             </CardTitle>
             <CardDescription>
-              Only <strong>active</strong> products in active categories appear on the
-              customer storefront.
+              Only <strong>active</strong> products in active categories appear
+              on the customer storefront.
             </CardDescription>
           </div>
-
           {canEdit && (
-            <Link
-              href="/admin/products/new"
-              className={cn(
-                buttonVariants(),
-                "bg-emerald-600 text-white hover:bg-emerald-700"
-              )}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add Product
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCsvImportOpen(true)}
+              >
+                <FileSpreadsheet className="mr-2 h-4 w-4 text-emerald-600" />
+                Import CSV
+              </Button>
+              <Link
+                href="/admin/products/new"
+                className={cn(
+                  buttonVariants(),
+                  "bg-emerald-600 text-white hover:bg-emerald-700"
+                )}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Add Product
+              </Link>
+            </div>
           )}
         </CardHeader>
 
@@ -453,15 +534,51 @@ export function ProductsTable({
             </div>
           </div>
 
+          {/* Bulk Archive Action Bar */}
+          {canEdit && selectedIds.length > 0 && (
+            <div
+              role="region"
+              aria-label="Bulk product actions"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50/80 p-3 dark:border-amber-800 dark:bg-amber-950/50"
+            >
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-900 dark:text-amber-200">
+                <CheckSquare className="h-4 w-4 text-amber-600" />
+                <span>{selectedIds.length} product(s) selected</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-amber-600 text-white hover:bg-amber-700"
+                  onClick={() => setBulkArchiveConfirmOpen(true)}
+                >
+                  <Archive className="mr-1.5 h-3.5 w-3.5" />
+                  Archive Selected ({selectedIds.length})
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedIds([])}
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* TanStack Table */}
           {products.length === 0 ? (
             <div className="rounded-lg border border-dashed py-12 text-center">
               <Package className="mx-auto h-8 w-8 text-muted-foreground" />
-              <p className="mt-2 font-medium text-foreground">No products found</p>
+              <p className="mt-2 font-medium text-foreground">
+                No products found
+              </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {hasActiveFilters
                   ? "No products match your current search or filter settings."
-                  : "Add your first Aura Shop product to start building your catalog."}
+                  : "Add your first Aura Shop product or import a CSV to start building your catalog."}
               </p>
               {canEdit && !hasActiveFilters && (
                 <Link
@@ -524,7 +641,8 @@ export function ProductsTable({
                   <strong className="text-foreground">
                     {Math.min(page * pageSize, totalCount)}
                   </strong>{" "}
-                  of <strong className="text-foreground">{totalCount}</strong> products
+                  of <strong className="text-foreground">{totalCount}</strong>{" "}
+                  products
                 </p>
 
                 <div className="flex items-center gap-2">
@@ -558,7 +676,7 @@ export function ProductsTable({
         </CardContent>
       </Card>
 
-      {/* Archive Confirmation Dialog */}
+      {/* Single Archive Confirmation Dialog */}
       <Dialog
         open={Boolean(archiveTarget)}
         onOpenChange={(open) => {
@@ -571,8 +689,8 @@ export function ProductsTable({
             <DialogDescription>
               Are you sure you want to archive{" "}
               <strong className="text-foreground">{archiveTarget?.name}</strong>?
-              Archived products are hidden from the customer shop immediately, while past
-              customer orders remain intact.
+              Archived products are hidden from the customer shop immediately,
+              while past customer orders remain intact.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -602,6 +720,53 @@ export function ProductsTable({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Bulk Archive Confirmation Dialog */}
+      <Dialog
+        open={bulkArchiveConfirmOpen}
+        onOpenChange={setBulkArchiveConfirmOpen}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Archive {selectedIds.length} Products</DialogTitle>
+            <DialogDescription>
+              All selected products will be set to <strong>archived</strong> and
+              hidden from the storefront immediately. Past orders are unaffected.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBulkArchiveConfirmOpen(false)}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="bg-amber-600 text-white hover:bg-amber-700"
+              onClick={confirmBulkArchive}
+              disabled={isPending}
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Archiving...
+                </>
+              ) : (
+                `Archive ${selectedIds.length} Products`
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* CSV Product Import Dialog */}
+      <ProductCsvImportDialog
+        open={csvImportOpen}
+        onOpenChange={setCsvImportOpen}
+      />
     </>
   );
 }

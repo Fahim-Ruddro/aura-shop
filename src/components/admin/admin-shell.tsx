@@ -8,6 +8,7 @@ import {
   BarChart3,
   Boxes,
   FolderTree,
+  Image as ImageIcon,
   LayoutDashboard,
   Leaf,
   LogOut,
@@ -36,8 +37,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { AdminThemeToggle } from "@/components/admin/admin-theme-toggle";
 
-const SECTION_ICONS: Record<AdminSection, React.ComponentType<{ className?: string }>> = {
+const SECTION_ICONS: Record<
+  AdminSection,
+  React.ComponentType<{ className?: string }>
+> = {
   dashboard: LayoutDashboard,
   orders: ShoppingCart,
   products: Package,
@@ -45,6 +50,7 @@ const SECTION_ICONS: Record<AdminSection, React.ComponentType<{ className?: stri
   inventory: Boxes,
   customers: Users,
   coupons: TicketPercent,
+  banners: ImageIcon,
   reports: BarChart3,
   staff: ShieldCheck,
   settings: Settings,
@@ -52,10 +58,10 @@ const SECTION_ICONS: Record<AdminSection, React.ComponentType<{ className?: stri
 };
 
 const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
-  customer: "bg-slate-100 text-slate-800 border-slate-300",
-  staff: "bg-sky-100 text-sky-800 border-sky-300",
-  manager: "bg-amber-100 text-amber-900 border-amber-300",
-  admin: "bg-emerald-100 text-emerald-900 border-emerald-300",
+  customer: "bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700",
+  staff: "bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950 dark:text-sky-200 dark:border-sky-800",
+  manager: "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-800",
+  admin: "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-800",
 };
 
 interface SidebarNavListProps {
@@ -81,7 +87,10 @@ function SidebarNavList({ profile, pathname, onNavigate }: SidebarNavListProps) 
       </div>
 
       {/* Role-Filtered Navigation Links */}
-      <nav aria-label="Admin Navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav
+        aria-label="Admin Navigation"
+        className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+      >
         {navItems.map((item) => {
           const Icon = SECTION_ICONS[item.key];
           const isActive =
@@ -95,6 +104,7 @@ function SidebarNavList({ profile, pathname, onNavigate }: SidebarNavListProps) 
               key={item.key}
               href={item.href}
               onClick={onNavigate}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
                 "flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive
@@ -161,6 +171,13 @@ export function AdminShell({ profile, children }: AdminShellProps) {
 
   return (
     <div className="flex min-h-screen bg-muted/25">
+      <a
+        href="#admin-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Fixed Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r bg-background lg:block">
         <div className="sticky top-0 h-screen">
@@ -205,11 +222,13 @@ export function AdminShell({ profile, children }: AdminShellProps) {
             </div>
           </div>
 
-          {/* Logged-in User, Role Badge & Logout */}
+          {/* Theme Toggle, Logged-in User, Role Badge & Logout */}
           <div className="ml-auto flex items-center gap-3">
+            <AdminThemeToggle />
+
             <div className="flex items-center gap-2.5">
               <Avatar className="h-8 w-8 border">
-                <AvatarFallback className="bg-emerald-50 text-xs font-semibold text-emerald-700">
+                <AvatarFallback className="bg-emerald-50 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                   {initials}
                 </AvatarFallback>
               </Avatar>
@@ -217,7 +236,9 @@ export function AdminShell({ profile, children }: AdminShellProps) {
                 <p className="text-sm font-medium leading-none text-foreground">
                   {profile.full_name || profile.email}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">{profile.email}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {profile.email}
+                </p>
               </div>
               <Badge
                 variant="outline"
@@ -240,7 +261,13 @@ export function AdminShell({ profile, children }: AdminShellProps) {
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 lg:p-8">{children}</main>
+        <main
+          id="admin-main-content"
+          tabIndex={-1}
+          className="flex-1 p-4 outline-none lg:p-8"
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

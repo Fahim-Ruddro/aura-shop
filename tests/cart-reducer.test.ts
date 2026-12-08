@@ -81,6 +81,47 @@ describe("Cart Reducer & Stock Clamping", () => {
     expect(merged[0].quantity).toBe(4);
     expect(merged[1].productName).toBe("Cold-Pressed Mustard Oil");
   });
+
+  it("ignores out-of-stock additions and filters invalid items on SET_CART", () => {
+    const unchanged = cartReducer([], {
+      type: "ADD_ITEM",
+      payload: { ...honeyItem, maxStock: 0 },
+    });
+    expect(unchanged).toHaveLength(0);
+
+    const hydrated = cartReducer([], {
+      type: "SET_CART",
+      payload: [
+        {
+          ...honeyItem,
+          key: buildCartLineKey(honeyItem.productId, honeyItem.variantId),
+          quantity: 2,
+        },
+        {
+          ...mustardOilItem,
+          key: buildCartLineKey(mustardOilItem.productId, mustardOilItem.variantId),
+          maxStock: 0,
+          quantity: 1,
+        },
+      ],
+    });
+    expect(hydrated).toHaveLength(1);
+    expect(hydrated[0].productId).toBe(honeyItem.productId);
+  });
+
+  it("removes a specific line item and clears the entire cart", () => {
+    let state = cartReducer([], { type: "ADD_ITEM", payload: honeyItem });
+    state = cartReducer(state, { type: "ADD_ITEM", payload: mustardOilItem });
+    expect(state).toHaveLength(2);
+
+    const honeyKey = buildCartLineKey(honeyItem.productId, honeyItem.variantId);
+    state = cartReducer(state, { type: "REMOVE_ITEM", payload: { key: honeyKey } });
+    expect(state).toHaveLength(1);
+    expect(state[0].productId).toBe(mustardOilItem.productId);
+
+    state = cartReducer(state, { type: "CLEAR_CART" });
+    expect(state).toEqual([]);
+  });
 });
 
 describe("Bangladesh Delivery Zone & Free Shipping Rules", () => {

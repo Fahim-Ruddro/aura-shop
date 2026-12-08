@@ -29,8 +29,32 @@ export function SearchFilters({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const normalizedSort = sort || "newest";
+  const normalizedCategory = selectedCategory || "all";
+
   const [minInput, setMinInput] = useState(minPrice);
   const [maxInput, setMaxInput] = useState(maxPrice);
+
+  const [localSort, setLocalSort] = useState(normalizedSort);
+  const [prevSort, setPrevSort] = useState(normalizedSort);
+  if (prevSort !== normalizedSort) {
+    setPrevSort(normalizedSort);
+    setLocalSort(normalizedSort);
+  }
+
+  const [localCategory, setLocalCategory] = useState(normalizedCategory);
+  const [prevCategory, setPrevCategory] = useState(normalizedCategory);
+  if (prevCategory !== normalizedCategory) {
+    setPrevCategory(normalizedCategory);
+    setLocalCategory(normalizedCategory);
+  }
+
+  const [localInStock, setLocalInStock] = useState(inStockOnly);
+  const [prevInStock, setPrevInStock] = useState(inStockOnly);
+  if (prevInStock !== inStockOnly) {
+    setPrevInStock(inStockOnly);
+    setLocalInStock(inStockOnly);
+  }
 
   function updateParams(updates: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -59,6 +83,9 @@ export function SearchFilters({
   function handleResetAll() {
     setMinInput("");
     setMaxInput("");
+    setLocalSort("newest");
+    setLocalCategory("all");
+    setLocalInStock(false);
     router.push(pathname);
   }
 
@@ -102,12 +129,14 @@ export function SearchFilters({
         </Label>
         <select
           id="search-sort"
-          value={sort || "newest"}
-          onChange={(e) =>
+          value={localSort}
+          onChange={(e) => {
+            const nextSort = e.target.value;
+            setLocalSort(nextSort);
             updateParams({
-              sort: e.target.value === "newest" ? null : e.target.value,
-            })
-          }
+              sort: nextSort === "newest" ? null : nextSort,
+            });
+          }}
           className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
           <option value="newest">Newest Arrivals</option>
@@ -123,12 +152,14 @@ export function SearchFilters({
         </Label>
         <select
           id="search-category"
-          value={selectedCategory || "all"}
-          onChange={(e) =>
+          value={localCategory}
+          onChange={(e) => {
+            const nextCategory = e.target.value;
+            setLocalCategory(nextCategory);
             updateParams({
-              category: e.target.value === "all" ? null : e.target.value,
-            })
-          }
+              category: nextCategory === "all" ? null : nextCategory,
+            });
+          }}
           className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
           <option value="all">All Categories</option>
@@ -181,12 +212,14 @@ export function SearchFilters({
         <input
           id="in-stock-only"
           type="checkbox"
-          checked={inStockOnly}
-          onChange={(e) =>
+          checked={localInStock}
+          onChange={(e) => {
+            const checked = e.target.checked;
+            setLocalInStock(checked);
             updateParams({
-              inStock: e.target.checked ? "true" : null,
-            })
-          }
+              inStock: checked ? "true" : null,
+            });
+          }}
           className="h-4 w-4 rounded border-input accent-emerald-600"
         />
         <Label htmlFor="in-stock-only" className="cursor-pointer text-sm">

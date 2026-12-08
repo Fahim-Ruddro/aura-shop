@@ -7,10 +7,12 @@ import type {
   Product,
   ProductImage,
   ProductVariant,
+  StockMovementWithDetails,
 } from "@/types/database";
 import { ProductForm } from "@/components/admin/products/product-form";
 import { ProductImagesManager } from "@/components/admin/products/product-images-manager";
 import { ProductVariantsManager } from "@/components/admin/products/product-variants-manager";
+import { VariantStockHistory } from "@/components/admin/products/variant-stock-history";
 
 interface EditProductPageProps {
   params: Promise<{ id: string }>;
@@ -30,6 +32,7 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
     { data: categoriesData },
     { data: variantsData },
     { data: imagesData },
+    { data: movementsData },
   ] = await Promise.all([
     supabase.from("products").select("*").eq("id", id).single(),
     supabase
@@ -49,6 +52,14 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
       .eq("product_id", id)
       .order("display_order", { ascending: true })
       .order("created_at", { ascending: true }),
+    supabase
+      .from("stock_movements")
+      .select(
+        "*, products(id, name, slug), product_variants(id, name, sku), profiles(full_name, email)"
+      )
+      .eq("product_id", id)
+      .order("created_at", { ascending: false })
+      .limit(50),
   ]);
 
   if (!productData) {
@@ -56,6 +67,7 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
   }
 
   const product = productData as Product;
+  const variants = (variantsData ?? []) as ProductVariant[];
 
   return (
     <div className="space-y-8">
@@ -77,7 +89,12 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
         productId={product.id}
         productSlug={product.slug}
         basePrice={Number(product.price)}
-        variants={(variantsData ?? []) as ProductVariant[]}
+        variants={variants}
+      />
+
+      <VariantStockHistory
+        variants={variants}
+        movements={(movementsData ?? []) as StockMovementWithDetails[]}
       />
 
       <ProductImagesManager

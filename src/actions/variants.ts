@@ -17,7 +17,6 @@ export async function createVariantAction(
 ): Promise<VariantActionResult> {
   try {
     const actor = await requireSectionWriteAccess("products");
-
     if (!productId) {
       return { error: "Product ID is required." };
     }
@@ -45,7 +44,9 @@ export async function createVariantAction(
 
     if (error) {
       if (error.code === "23505") {
-        return { error: "This SKU already exists on another item. Please enter a unique SKU." };
+        return {
+          error: "This SKU already exists on another item. Please enter a unique SKU.",
+        };
       }
       return { error: error.message };
     }
@@ -85,7 +86,6 @@ export async function updateVariantAction(
 ): Promise<VariantActionResult> {
   try {
     const actor = await requireSectionWriteAccess("products");
-
     if (!variantId || !productId) {
       return { error: "Variant ID and Product ID are required." };
     }
@@ -118,7 +118,9 @@ export async function updateVariantAction(
 
     if (error) {
       if (error.code === "23505") {
-        return { error: "This SKU already exists on another item. Please enter a unique SKU." };
+        return {
+          error: "This SKU already exists on another item. Please enter a unique SKU.",
+        };
       }
       return { error: error.message };
     }
@@ -160,12 +162,24 @@ export async function deleteVariantAction(
 ): Promise<VariantActionResult> {
   try {
     const actor = await requireSectionWriteAccess("products");
-
     if (!variantId || !productId) {
       return { error: "Variant ID and Product ID are required." };
     }
 
     const supabase = await createClient();
+
+    const { count: variantCount } = await supabase
+      .from("product_variants")
+      .select("id", { count: "exact", head: true })
+      .eq("product_id", productId);
+
+    if ((variantCount ?? 0) <= 1) {
+      return {
+        error:
+          "Every product must have at least one variant. Add another size before removing this one.",
+      };
+    }
+
     const { data: before } = await supabase
       .from("product_variants")
       .select("name, sku, price, stock")

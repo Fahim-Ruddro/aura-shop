@@ -22,39 +22,17 @@ export default async function StripeConfirmationRedirectPage({
   try {
     const stripe = new Stripe(stripeSecretKey);
     const session = await stripe.checkout.sessions.retrieve(sessionId);
+
     orderId = session.metadata?.order_id;
     isPaid = session.payment_status === "paid";
 
     if (orderId && isPaid) {
       const supabase = createServiceClient();
-      const { data: order } = await supabase
-        .from("orders")
-        .select("id, status, payment_status")
-        .eq("id", orderId)
-        .maybeSingle();
-
-      if (order && order.payment_status !== "paid") {
-        const nextStatus =
-          order.status === "pending" ? "confirmed" : order.status;
-
-        await supabase
-          .from("orders")
-          .update({
-            payment_status: "paid",
-            stripe_session_id: session.id,
-            status: nextStatus,
-          })
-          .eq("id", order.id);
-
-        if (order.status === "pending") {
-          await supabase.from("order_status_history").insert({
-            order_id: order.id,
-            from_status: "pending",
-            to_status: "confirmed",
-            note: "Online payment verified on Stripe Checkout return.",
-          });
-        }
-      }
+      await supabase.rpc("complete_stripe_checkout_order", {
+        p_order_id: orderId,
+        p_stripe_session_id: session.id,
+        p_note: "Online payment verified on Stripe Checkout return.",
+      });
     }
   } catch {
     // Fall through to orders list if session lookup fails

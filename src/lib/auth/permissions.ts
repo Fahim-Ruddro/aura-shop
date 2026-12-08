@@ -8,6 +8,7 @@ export type AdminSection =
   | "inventory"
   | "customers"
   | "coupons"
+  | "banners"
   | "reports"
   | "staff"
   | "settings"
@@ -69,6 +70,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     allowedRoles: ["manager", "admin"],
   },
   {
+    key: "banners",
+    label: "Banners",
+    href: "/admin/banners",
+    allowedRoles: ["manager", "admin"],
+  },
+  {
     key: "reports",
     label: "Reports",
     href: "/admin/reports",
@@ -94,17 +101,25 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   },
 ];
 
-export function isAdminPanelRole(role: string | null | undefined): role is Exclude<UserRole, "customer"> {
+export function isAdminPanelRole(
+  role: string | null | undefined
+): role is Exclude<UserRole, "customer"> {
   return role === "staff" || role === "manager" || role === "admin";
 }
 
-export function canAccessSection(role: UserRole, section: AdminSection): boolean {
+export function canAccessSection(
+  role: UserRole,
+  section: AdminSection
+): boolean {
   const item = ADMIN_NAV_ITEMS.find((nav) => nav.key === section);
   if (!item) return false;
   return item.allowedRoles.includes(role);
 }
 
-export function canWriteSection(role: UserRole, section: AdminSection): boolean {
+export function canWriteSection(
+  role: UserRole,
+  section: AdminSection
+): boolean {
   const item = ADMIN_NAV_ITEMS.find((nav) => nav.key === section);
   if (!item || !item.allowedRoles.includes(role)) return false;
   if (item.readOnlyRoles?.includes(role)) return false;
@@ -119,7 +134,6 @@ export function canAccessPathname(role: UserRole, pathname: string): boolean {
   if (!isAdminPanelRole(role)) return false;
   if (pathname === "/admin") return true;
 
-  // Match longest prefix first
   const sorted = [...ADMIN_NAV_ITEMS]
     .filter((item) => item.href !== "/admin")
     .sort((a, b) => b.href.length - a.href.length);

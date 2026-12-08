@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { adjustStockAction } from "@/actions/inventory";
+import { SHOP_CONFIG } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import {
   stockAdjustmentSchema,
@@ -72,7 +73,7 @@ interface InventoryManagerProps {
   canAdjust: boolean;
 }
 
-const LOW_STOCK_THRESHOLD = 5;
+const LOW_STOCK_THRESHOLD = SHOP_CONFIG.lowStockThreshold;
 
 const MOVEMENT_BADGES: Record<StockMovementType, string> = {
   restock: "bg-emerald-600 text-white hover:bg-emerald-600",
@@ -93,10 +94,8 @@ export function InventoryManager({
   const [stockFilter, setStockFilter] = useState<"all" | "low" | "out">("all");
   const [adjustDialogOpen, setAdjustDialogOpen] = useState(false);
 
-  // Flatten products + variants into trackable stock rows
   const inventoryRows = useMemo<InventoryRow[]>(() => {
     const rows: InventoryRow[] = [];
-
     for (const product of products) {
       const variants = product.product_variants ?? [];
       if (variants.length > 0) {
@@ -127,7 +126,6 @@ export function InventoryManager({
         });
       }
     }
-
     return rows;
   }, [products]);
 
@@ -147,7 +145,10 @@ export function InventoryManager({
   const filteredRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return inventoryRows.filter((row) => {
-      if (stockFilter === "low" && (row.stock === 0 || row.stock > LOW_STOCK_THRESHOLD)) {
+      if (
+        stockFilter === "low" &&
+        (row.stock === 0 || row.stock > LOW_STOCK_THRESHOLD)
+      ) {
         return false;
       }
       if (stockFilter === "out" && row.stock !== 0) {
@@ -216,7 +217,6 @@ export function InventoryManager({
         toast.error(result.error);
         return;
       }
-
       toast.success("Stock adjusted and movement logged.");
       setAdjustDialogOpen(false);
       router.refresh();
@@ -236,7 +236,6 @@ export function InventoryManager({
             Across {products.length} catalog products
           </CardContent>
         </Card>
-
         <Card className={lowStockCount > 0 ? "border-amber-300" : undefined}>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5 text-amber-800">
@@ -249,7 +248,6 @@ export function InventoryManager({
             Needs restocking soon
           </CardContent>
         </Card>
-
         <Card className={outOfStockCount > 0 ? "border-destructive/40" : undefined}>
           <CardHeader className="pb-2">
             <CardDescription className="text-destructive">
@@ -277,7 +275,6 @@ export function InventoryManager({
               Every stock change requires a logged movement type and written reason.
             </CardDescription>
           </div>
-
           {canAdjust && products.length > 0 && (
             <Button
               type="button"
@@ -289,7 +286,6 @@ export function InventoryManager({
             </Button>
           )}
         </CardHeader>
-
         <CardContent className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1">
@@ -302,7 +298,6 @@ export function InventoryManager({
                 className="pl-9"
               />
             </div>
-
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -417,7 +412,6 @@ export function InventoryManager({
             order deductions.
           </CardDescription>
         </CardHeader>
-
         <CardContent>
           {movements.length === 0 ? (
             <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
@@ -508,7 +502,6 @@ export function InventoryManager({
               blocked.
             </DialogDescription>
           </DialogHeader>
-
           <form onSubmit={handleSubmit(onSubmitAdjustment)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="adj-product">Product *</Label>

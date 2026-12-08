@@ -256,6 +256,7 @@ export interface ProductReview {
     full_name: string;
   } | null;
 }
+
 export type DiscountType = "percentage" | "fixed";
 
 export interface Coupon {
@@ -294,7 +295,8 @@ export type ActivityEntityType =
   | "coupon"
   | "settings"
   | "role"
-  | "customer";
+  | "customer"
+  | "banner";
 
 export interface ActivityLogEntry {
   id: string;
@@ -371,4 +373,20 @@ export interface SalesReportData {
   top_by_quantity: ReportProductMetric[];
   top_by_revenue: ReportProductMetric[];
   sales_by_category: ReportCategoryMetric[];
+}
+
+export interface HomeBanner {
+  id: string;
+  badge_text: string;
+  title: string;
+  subtitle: string;
+  cta_label: string;
+  cta_href: string;
+  secondary_cta_label: string;
+  secondary_cta_href: string;
+  image_url: string | null;
+  display_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }

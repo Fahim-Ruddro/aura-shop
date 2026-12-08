@@ -1,5 +1,6 @@
 import { requireAdminPageAccess } from "@/lib/auth/guards";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { AdminThemeProvider } from "@/components/admin/admin-theme-provider";
 
 export default async function AdminLayout({
   children,
@@ -8,5 +9,9 @@ export default async function AdminLayout({
 }) {
   const profile = await requireAdminPageAccess();
 
-  return <AdminShell profile={profile}>{children}</AdminShell>;
+  return (
+    <AdminThemeProvider>
+      <AdminShell profile={profile}>{children}</AdminShell>
+    </AdminThemeProvider>
+  );
 }

@@ -23,6 +23,13 @@ export interface OrderActionResult {
   error?: string;
 }
 
+export interface BulkOrderTransitionResult {
+  success?: boolean;
+  updatedCount?: number;
+  skippedCount?: number;
+  error?: string;
+}
+
 export async function placeOrderAction(
   values: CheckoutFormValues
 ): Promise<OrderActionResult> {
@@ -101,6 +108,7 @@ export async function placeOrderAction(
     revalidatePath("/admin/inventory");
     revalidatePath("/admin/customers");
     revalidatePath("/admin/coupons");
+
     return { success: true, orderId: createdOrderId };
   } catch (err) {
     return {
@@ -212,6 +220,7 @@ export async function createStripeCheckoutOrderAction(
 
     const discountAmount = Number(createdOrder.discount_amount ?? 0);
     let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
+
     if (discountAmount > 0) {
       const stripeCoupon = await stripe.coupons.create({
         amount_off: Math.round(discountAmount * 100),
@@ -286,7 +295,6 @@ export async function transitionOrderStatusAction(
     }
 
     const supabase = await createClient();
-
     const { data: existingOrder, error: fetchError } = await supabase
       .from("orders")
       .select("order_number, status")
@@ -333,9 +341,12 @@ export async function transitionOrderStatusAction(
     revalidatePath("/admin/orders");
     revalidatePath(`/admin/orders/${parsed.data.order_id}`);
     revalidatePath(`/admin/orders/${parsed.data.order_id}/invoice`);
+    revalidatePath("/account/orders");
+    revalidatePath(`/account/orders/${parsed.data.order_id}`);
     revalidatePath("/admin/products");
     revalidatePath("/admin/inventory");
     revalidatePath("/");
+
     return { success: true };
   } catch (err) {
     return {
@@ -394,6 +405,9 @@ export async function updateOrderPaymentStatusAction(
     revalidatePath("/admin/orders");
     revalidatePath(`/admin/orders/${parsed.data.order_id}`);
     revalidatePath(`/admin/orders/${parsed.data.order_id}/invoice`);
+    revalidatePath("/account/orders");
+    revalidatePath(`/account/orders/${parsed.data.order_id}`);
+
     return { success: true };
   } catch (err) {
     return {
@@ -452,11 +466,108 @@ export async function addInternalOrderNoteAction(
 
     revalidatePath("/admin/activity-log");
     revalidatePath(`/admin/orders/${parsed.data.order_id}`);
+
     return { success: true };
   } catch (err) {
     return {
       error:
         err instanceof Error ? err.message : "Failed to add internal note.",
+    };
+  }
+}
+
+export async function bulkTransitionOrdersAction(
+  orderIds: string[],
+  nextStatus: OrderStatus,
+  note = ""
+): Promise<BulkOrderTransitionResult> {
+  try {
+    const actor = await requireSectionWriteAccess("orders");
+
+    const uniqueIds = Array.from(new Set(orderIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return { error: "Select at least one order first." };
+    }
+
+    const supabase = await createClient();
+    const { data: ordersData, error: fetchError } = await supabase
+      .from("orders")
+      .select("id, order_number, status")
+      .in("id", uniqueIds);
+
+    if (fetchError || !ordersData) {
+      return {
+        error: fetchError?.message ?? "Could not load selected orders.",
+      };
+    }
+
+    let updatedCount = 0;
+    let skippedCount = 0;
+    const updatedOrderNumbers: string[] = [];
+
+    for (const order of ordersData) {
+      const allowed = getAllowedNextStatuses(order.status as OrderStatus);
+      if (!allowed.includes(nextStatus)) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const { error: rpcError } = await supabase.rpc(
+        "transition_order_status",
+        {
+          p_order_id: order.id,
+          p_next_status: nextStatus,
+          p_note: note.trim(),
+        }
+      );
+
+      if (rpcError) {
+        skippedCount += 1;
+        continue;
+      }
+
+      updatedCount += 1;
+      updatedOrderNumbers.push(order.order_number);
+    }
+
+    if (updatedCount === 0) {
+      return {
+        error: `None of the ${uniqueIds.length} selected orders can transition directly to "${nextStatus}".`,
+      };
+    }
+
+    await logAdminActivity({
+      actor,
+      actionType: "order.bulk_status_change",
+      entityType: "order",
+      entityLabel: `${updatedCount} orders → ${nextStatus}`,
+      summary: `Bulk updated ${updatedCount} order(s) to "${nextStatus}" (${updatedOrderNumbers.join(", ")})`,
+      newValues: {
+        next_status: nextStatus,
+        updated_orders: updatedOrderNumbers,
+        skipped_count: skippedCount,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      },
+    });
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/activity-log");
+    revalidatePath("/admin/orders");
+    revalidatePath("/account/orders");
+    revalidatePath("/admin/products");
+    revalidatePath("/admin/inventory");
+
+    return {
+      success: true,
+      updatedCount,
+      skippedCount,
+    };
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to run bulk order status update.",
     };
   }
 }

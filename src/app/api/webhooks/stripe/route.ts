@@ -3,6 +3,12 @@ import Stripe from "stripe";
 import { sendOrderConfirmationEmail } from "@/lib/email/resend";
 import { createServiceClient } from "@/lib/supabase/service";
 
+interface StripeCompletionRpcResult {
+  order_id: string;
+  order_number: string;
+  already_processed: boolean;
+}
+
 export async function POST(request: NextRequest) {
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -46,54 +52,53 @@ export async function POST(request: NextRequest) {
     if (orderId && session.payment_status === "paid") {
       const supabase = createServiceClient();
 
-      const { data: order } = await supabase
-        .from("orders")
-        .select(
-          "id, order_number, status, payment_status, customer_name, customer_email, shipping_address, payment_method, subtotal, delivery_charge, total_amount, order_items(product_name, variant_name, quantity, line_total)"
-        )
-        .eq("id", orderId)
-        .maybeSingle();
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        "complete_stripe_checkout_order",
+        {
+          p_order_id: orderId,
+          p_stripe_session_id: session.id,
+          p_note: "Online payment confirmed via Stripe Checkout webhook.",
+        }
+      );
 
-      // Idempotent guard: only update if not already marked paid
-      if (order && order.payment_status !== "paid") {
-        const nextStatus =
-          order.status === "pending" ? "confirmed" : order.status;
+      if (rpcError) {
+        return NextResponse.json(
+          { error: `Failed to finalize order: ${rpcError.message}` },
+          { status: 500 }
+        );
+      }
 
-        await supabase
+      const result = rpcData as StripeCompletionRpcResult | null;
+
+      // Only send confirmation email on the first (non-duplicate) processing
+      if (result && !result.already_processed) {
+        const { data: order } = await supabase
           .from("orders")
-          .update({
-            payment_status: "paid",
-            stripe_session_id: session.id,
-            status: nextStatus,
-          })
-          .eq("id", order.id);
+          .select(
+            "order_number, customer_name, customer_email, shipping_address, payment_method, subtotal, delivery_charge, total_amount, order_items(product_name, variant_name, quantity, line_total)"
+          )
+          .eq("id", result.order_id)
+          .maybeSingle();
 
-        if (order.status === "pending") {
-          await supabase.from("order_status_history").insert({
-            order_id: order.id,
-            from_status: "pending",
-            to_status: "confirmed",
-            note: "Online payment confirmed via Stripe Checkout.",
+        if (order) {
+          void sendOrderConfirmationEmail({
+            orderNumber: order.order_number,
+            customerName: order.customer_name,
+            customerEmail: order.customer_email,
+            shippingAddress: order.shipping_address,
+            paymentMethod: order.payment_method,
+            paymentStatus: "paid",
+            subtotal: Number(order.subtotal),
+            deliveryFee: Number(order.delivery_charge),
+            totalAmount: Number(order.total_amount),
+            items: (order.order_items ?? []).map((item) => ({
+              productName: item.product_name,
+              variantName: item.variant_name,
+              quantity: item.quantity,
+              totalPrice: Number(item.line_total),
+            })),
           });
         }
-
-        void sendOrderConfirmationEmail({
-          orderNumber: order.order_number,
-          customerName: order.customer_name,
-          customerEmail: order.customer_email,
-          shippingAddress: order.shipping_address,
-          paymentMethod: order.payment_method,
-          paymentStatus: "paid",
-          subtotal: Number(order.subtotal),
-          deliveryFee: Number(order.delivery_charge),
-          totalAmount: Number(order.total_amount),
-          items: (order.order_items ?? []).map((item) => ({
-            productName: item.product_name,
-            variantName: item.variant_name,
-            quantity: item.quantity,
-            totalPrice: Number(item.line_total),
-          })),
-        });
       }
     }
   }

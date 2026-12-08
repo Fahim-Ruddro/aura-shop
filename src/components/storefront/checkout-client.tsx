@@ -280,13 +280,18 @@ export function CheckoutClient({
                 Choose a saved address or enter a new shipping destination.
               </CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2">
+            <CardContent
+              role="group"
+              aria-label="Saved delivery addresses"
+              className="grid gap-3 sm:grid-cols-2"
+            >
               {savedAddresses.map((addr) => {
                 const isSelected = selectedAddressId === addr.id;
                 return (
                   <button
                     key={addr.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handleSelectSavedAddress(addr)}
                     className={cn(
                       "flex flex-col items-start rounded-xl border p-3.5 text-left transition-all",
@@ -320,6 +325,7 @@ export function CheckoutClient({
 
               <button
                 type="button"
+                aria-pressed={selectedAddressId === "new"}
                 onClick={handleUseNewAddress}
                 className={cn(
                   "flex flex-col items-center justify-center rounded-xl border border-dashed p-3.5 text-center text-xs font-medium transition-all",
@@ -382,15 +388,24 @@ export function CheckoutClient({
 
             {/* Delivery Zone Selector */}
             <div className="space-y-2">
-              <Label>
+              <span
+                id="delivery-zone-label"
+                className="block text-sm font-medium leading-none"
+              >
                 Delivery Zone{" "}
                 <span className="text-xs font-normal text-muted-foreground">
-                  (Free delivery on orders {formatBDT(deliveryConfig.freeDeliveryThreshold)}+)
+                  (Free delivery on orders{" "}
+                  {formatBDT(deliveryConfig.freeDeliveryThreshold)}+)
                 </span>
-              </Label>
-              <div className="grid gap-3 sm:grid-cols-2">
+              </span>
+              <div
+                role="group"
+                aria-labelledby="delivery-zone-label"
+                className="grid gap-3 sm:grid-cols-2"
+              >
                 <button
                   type="button"
+                  aria-pressed={deliveryZone === "inside_dhaka"}
                   onClick={() => {
                     setDeliveryZone("inside_dhaka");
                     if (deliveryCity.toLowerCase() !== "dhaka") {
@@ -419,6 +434,7 @@ export function CheckoutClient({
 
                 <button
                   type="button"
+                  aria-pressed={deliveryZone === "outside_dhaka"}
                   onClick={() => setDeliveryZone("outside_dhaka")}
                   className={cn(
                     "flex items-center justify-between rounded-xl border p-3.5 text-left transition-all",
@@ -522,9 +538,14 @@ export function CheckoutClient({
               online via Stripe.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
+          <CardContent
+            role="group"
+            aria-label="Payment method"
+            className="grid gap-3 sm:grid-cols-2"
+          >
             <button
               type="button"
+              aria-pressed={paymentMethod === "cod"}
               onClick={() => setPaymentMethod("cod")}
               className={cn(
                 "flex items-start gap-3 rounded-xl border p-4 text-left transition-all",
@@ -544,6 +565,7 @@ export function CheckoutClient({
 
             <button
               type="button"
+              aria-pressed={paymentMethod === "online"}
               onClick={() => setPaymentMethod("online")}
               className={cn(
                 "flex items-start gap-3 rounded-xl border p-4 text-left transition-all",
@@ -602,7 +624,10 @@ export function CheckoutClient({
 
             {/* Promo / Coupon Code Box */}
             <div className="space-y-2">
-              <Label htmlFor="checkout-coupon" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <Label
+                htmlFor="checkout-coupon"
+                className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+              >
                 Promo / Coupon Code
               </Label>
               {appliedCoupon ? (
@@ -647,7 +672,9 @@ export function CheckoutClient({
                 </div>
               )}
               {couponError && (
-                <p className="text-xs text-destructive">{couponError}</p>
+                <p role="alert" className="text-xs text-destructive">
+                  {couponError}
+                </p>
               )}
             </div>
 
@@ -723,7 +750,8 @@ export function CheckoutClient({
             </Button>
 
             <p className="text-center text-[11px] text-muted-foreground">
-              Coupons, delivery charges, and stock are verified securely on the server.
+              Coupons, delivery charges, and stock are verified securely on the
+              server.
             </p>
           </CardContent>
         </Card>

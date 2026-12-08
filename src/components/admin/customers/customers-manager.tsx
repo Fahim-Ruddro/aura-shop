@@ -94,11 +94,10 @@ export function CustomersManager({
           Registered Customers ({customers.length})
         </CardTitle>
         <CardDescription>
-          View customer lifetime order counts, total BDT (৳) spend, and block or
-          unblock accounts.
+          View customer lifetime order counts, total BDT (৳) spend, join dates,
+          and block or unblock accounts.
         </CardDescription>
       </CardHeader>
-
       <CardContent className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative flex-1">
@@ -111,7 +110,6 @@ export function CustomersManager({
               className="pl-9"
             />
           </div>
-
           <div className="flex gap-2">
             <Button
               type="button"
@@ -153,6 +151,7 @@ export function CustomersManager({
                   <TableHead>Phone</TableHead>
                   <TableHead className="text-center">Orders</TableHead>
                   <TableHead>Total Spent (BDT)</TableHead>
+                  <TableHead>Joined</TableHead>
                   <TableHead>Account Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -176,6 +175,14 @@ export function CustomersManager({
                     </TableCell>
                     <TableCell className="font-semibold">
                       {formatBDT(customer.total_spent)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                      {new Date(customer.created_at).toLocaleDateString(
+                        "en-BD",
+                        {
+                          dateStyle: "medium",
+                        }
+                      )}
                     </TableCell>
                     <TableCell>
                       {customer.is_blocked ? (

@@ -1,16 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Eye,
+  Loader2,
   RotateCcw,
   Search,
   ShoppingBag,
 } from "lucide-react";
+import { toast } from "sonner";
+import { bulkTransitionOrdersAction } from "@/actions/orders";
 import { formatBDT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -81,13 +85,60 @@ export function OrdersTable({
   const router = useRouter();
   const pathname = usePathname();
   const currentSearchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
   const [searchInput, setSearchInput] = useState(searchQuery);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<OrderStatus>("confirmed");
+  const [bulkNote, setBulkNote] = useState("");
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const visibleIds = orders.map((o) => o.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  function toggleSelectAll() {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  }
+
+  function toggleRow(orderId: string) {
+    setSelectedIds((prev) =>
+      prev.includes(orderId)
+        ? prev.filter((id) => id !== orderId)
+        : [...prev, orderId]
+    );
+  }
+
+  function handleBulkStatusApply() {
+    if (selectedIds.length === 0) return;
+    startTransition(async () => {
+      const res = await bulkTransitionOrdersAction(
+        selectedIds,
+        bulkStatus,
+        bulkNote
+      );
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      const skipMsg =
+        res.skippedCount && res.skippedCount > 0
+          ? ` (${res.skippedCount} ineligible skipped)`
+          : "";
+      toast.success(
+        `Updated ${res.updatedCount} order(s) to "${bulkStatus}"${skipMsg}.`
+      );
+      setSelectedIds([]);
+      setBulkNote("");
+      router.refresh();
+    });
+  }
 
   function updateUrlParams(updates: Record<string, string | null>) {
     const params = new URLSearchParams(currentSearchParams.toString());
-
     for (const [key, value] of Object.entries(updates)) {
       if (value === null || value === "" || value === "all") {
         params.delete(key);
@@ -95,7 +146,6 @@ export function OrdersTable({
         params.set(key, value);
       }
     }
-
     const qs = params.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }
@@ -128,7 +178,8 @@ export function OrdersTable({
         </CardTitle>
         <CardDescription>
           Filter by fulfillment status, payment method, payment state, or date
-          range, inspect timelines, and print invoices.
+          range, run bulk status transitions, inspect timelines, and print
+          invoices.
         </CardDescription>
       </CardHeader>
 
@@ -265,11 +316,71 @@ export function OrdersTable({
           </div>
         </div>
 
+        {/* Bulk Actions Toolbar */}
+        {selectedIds.length > 0 && (
+          <div
+            role="region"
+            aria-label="Bulk order status actions"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50/70 p-3 dark:border-emerald-800 dark:bg-emerald-950/50"
+          >
+            <div className="flex items-center gap-2 text-sm font-medium text-emerald-900 dark:text-emerald-200">
+              <CheckSquare className="h-4 w-4 text-emerald-600" />
+              <span>{selectedIds.length} order(s) selected</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Bulk target order status"
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value as OrderStatus)}
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="confirmed">Confirmed</option>
+                <option value="packed">Packed</option>
+                <option value="shipped">Shipped</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="returned">Returned</option>
+              </select>
+
+              <Input
+                value={bulkNote}
+                onChange={(e) => setBulkNote(e.target.value)}
+                placeholder="Optional timeline note..."
+                aria-label="Optional note for bulk status change"
+                className="h-9 w-48 bg-background text-xs"
+              />
+
+              <Button
+                type="button"
+                size="sm"
+                disabled={isPending}
+                onClick={handleBulkStatusApply}
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                {isPending && (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                )}
+                Update Status
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedIds([])}
+              >
+                Clear
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Orders Table */}
         {orders.length === 0 ? (
           <div className="rounded-lg border border-dashed py-12 text-center">
             <ShoppingBag className="mx-auto h-8 w-8 text-muted-foreground" />
-            <p className="mt-2 font-medium text-foreground">No orders found</p>
+            <p className="mt-2 font-medium text-foreground">No orders yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
               {hasFilters
                 ? "No orders match your current search or filter criteria."
@@ -282,6 +393,15 @@ export function OrdersTable({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleSelectAll}
+                        aria-label="Select all orders on this page"
+                        className="h-4 w-4 rounded border-input accent-emerald-600"
+                      />
+                    </TableHead>
                     <TableHead>Order #</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Customer</TableHead>
@@ -294,71 +414,86 @@ export function OrdersTable({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {orders.map((order) => (
-                    <TableRow key={order.id}>
-                      <TableCell className="font-mono text-xs font-semibold">
-                        <Link
-                          href={`/admin/orders/${order.id}`}
-                          className="text-emerald-700 hover:underline"
-                        >
-                          {order.order_number}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {new Date(order.created_at).toLocaleString("en-BD", {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                      </TableCell>
-                      <TableCell className="font-medium text-foreground">
-                        {order.customer_name}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {order.customer_phone}
-                      </TableCell>
-                      <TableCell className="font-semibold">
-                        {formatBDT(order.total_amount)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="uppercase">
-                          {order.payment_method}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "capitalize",
-                            PAYMENT_STATUS_STYLES[order.payment_status]
-                          )}
-                        >
-                          {order.payment_status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          className={cn(
-                            "capitalize",
-                            ORDER_STATUS_STYLES[order.status]
-                          )}
-                        >
-                          {order.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Link
-                          href={`/admin/orders/${order.id}`}
-                          className={buttonVariants({
-                            variant: "outline",
-                            size: "sm",
+                  {orders.map((order) => {
+                    const isChecked = selectedIds.includes(order.id);
+                    return (
+                      <TableRow
+                        key={order.id}
+                        data-state={isChecked ? "selected" : undefined}
+                      >
+                        <TableCell>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleRow(order.id)}
+                            aria-label={`Select order ${order.order_number}`}
+                            className="h-4 w-4 rounded border-input accent-emerald-600"
+                          />
+                        </TableCell>
+                        <TableCell className="font-mono text-xs font-semibold">
+                          <Link
+                            href={`/admin/orders/${order.id}`}
+                            className="text-emerald-700 hover:underline dark:text-emerald-400"
+                          >
+                            {order.order_number}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                          {new Date(order.created_at).toLocaleString("en-BD", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
                           })}
-                        >
-                          <Eye className="mr-1.5 h-3.5 w-3.5" />
-                          Manage
-                        </Link>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                        </TableCell>
+                        <TableCell className="font-medium text-foreground">
+                          {order.customer_name}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                          {order.customer_phone}
+                        </TableCell>
+                        <TableCell className="font-semibold">
+                          {formatBDT(order.total_amount)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="uppercase">
+                            {order.payment_method}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "capitalize",
+                              PAYMENT_STATUS_STYLES[order.payment_status]
+                            )}
+                          >
+                            {order.payment_status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            className={cn(
+                              "capitalize",
+                              ORDER_STATUS_STYLES[order.status]
+                            )}
+                          >
+                            {order.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link
+                            href={`/admin/orders/${order.id}`}
+                            className={buttonVariants({
+                              variant: "outline",
+                              size: "sm",
+                            })}
+                          >
+                            <Eye className="mr-1.5 h-3.5 w-3.5" />
+                            Manage
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -374,7 +509,8 @@ export function OrdersTable({
                 <strong className="text-foreground">
                   {Math.min(page * pageSize, totalCount)}
                 </strong>{" "}
-                of <strong className="text-foreground">{totalCount}</strong> orders
+                of <strong className="text-foreground">{totalCount}</strong>{" "}
+                orders
               </p>
 
               <div className="flex items-center gap-2">

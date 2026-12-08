@@ -15,7 +15,9 @@ import {
   getFeaturedProducts,
   getNewArrivals,
 } from "@/lib/data/products";
+import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import type { HomeBanner } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProductCard } from "@/components/storefront/product-card";
@@ -26,18 +28,50 @@ interface HomePageProps {
   searchParams: Promise<{ error?: string }>;
 }
 
+async function getActiveHomeBanners(): Promise<HomeBanner[]> {
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("home_banners")
+      .select("*")
+      .eq("is_active", true)
+      .order("display_order", { ascending: true })
+      .order("created_at", { ascending: false });
+    return (data ?? []) as HomeBanner[];
+  } catch {
+    return [];
+  }
+}
+
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
-
-  const [profile, categories, featuredProducts, newArrivals] =
+  const [profile, categories, featuredProducts, newArrivals, activeBanners] =
     await Promise.all([
       getCurrentProfile(),
       getActiveCategories(),
       getFeaturedProducts(8),
       getNewArrivals(8),
+      getActiveHomeBanners(),
     ]);
 
   const isStaffMember = isAdminPanelRole(profile?.role);
+  const heroBanner = activeBanners[0] ?? {
+    id: "default-hero",
+    badge_text: "100% Authentic Bangladesh Origin",
+    title: "Pure Organic Pantry Staples, Delivered Across Bangladesh.",
+    subtitle:
+      "Sundarbans raw honey, wood-pressed mustard oil, aromatic Chinigura rice, and pure spices—sourced directly from trusted growers in BDT (৳). Free delivery on orders over ৳2,000.",
+    cta_label: "Shop All Products",
+    cta_href: "/search",
+    secondary_cta_label: "Filter & Search Catalog",
+    secondary_cta_href: "/search?inStock=true",
+    image_url: null,
+    display_order: 1,
+    is_active: true,
+    created_at: "",
+    updated_at: "",
+  };
+  const promoBanners = activeBanners.slice(1);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -60,52 +94,120 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </div>
         )}
 
-        {/* Hero Banner */}
-        <section className="rounded-2xl border bg-linear-to-br from-emerald-50 via-background to-amber-50/40 p-8 sm:p-12">
-          <Badge className="mb-4 bg-emerald-600 text-white hover:bg-emerald-600">
-            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-            100% Authentic Bangladesh Origin
-          </Badge>
-          <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
-            Pure Organic Pantry Staples, Delivered Across Bangladesh.
-          </h1>
-          <p className="mt-4 max-w-xl text-base text-muted-foreground sm:text-lg">
-            Sundarbans raw honey, wood-pressed mustard oil, aromatic Chinigura
-            rice, and pure spices—sourced directly from trusted growers in BDT
-            (৳). Free delivery on orders over ৳2,000.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link
-              href="/search"
-              className={cn(
-                buttonVariants({ size: "lg" }),
-                "bg-emerald-600 text-white hover:bg-emerald-700"
+        {/* Primary Hero Banner */}
+        <section className="relative overflow-hidden rounded-2xl border bg-linear-to-br from-emerald-50 via-background to-amber-50/40 p-8 sm:p-12">
+          <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto]">
+            <div>
+              {heroBanner.badge_text && (
+                <Badge className="mb-4 bg-emerald-600 text-white hover:bg-emerald-600">
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                  {heroBanner.badge_text}
+                </Badge>
               )}
-            >
-              <ShoppingBag className="mr-2 h-5 w-5" />
-              Shop All Products
-            </Link>
+              <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
+                {heroBanner.title}
+              </h1>
+              {heroBanner.subtitle && (
+                <p className="mt-4 max-w-xl text-base text-muted-foreground sm:text-lg">
+                  {heroBanner.subtitle}
+                </p>
+              )}
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Link
+                  href={heroBanner.cta_href || "/search"}
+                  className={cn(
+                    buttonVariants({ size: "lg" }),
+                    "bg-emerald-600 text-white hover:bg-emerald-700"
+                  )}
+                >
+                  <ShoppingBag className="mr-2 h-5 w-5" />
+                  {heroBanner.cta_label || "Shop All Products"}
+                </Link>
+                {heroBanner.secondary_cta_label &&
+                  heroBanner.secondary_cta_href && (
+                    <Link
+                      href={heroBanner.secondary_cta_href}
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "lg",
+                      })}
+                    >
+                      <Search className="mr-2 h-4 w-4" />
+                      {heroBanner.secondary_cta_label}
+                    </Link>
+                  )}
+                {isStaffMember && (
+                  <Link
+                    href="/admin"
+                    className={buttonVariants({
+                      variant: "secondary",
+                      size: "lg",
+                    })}
+                  >
+                    <ShieldCheck className="mr-2 h-5 w-5 text-emerald-700" />
+                    Open Admin Panel
+                  </Link>
+                )}
+              </div>
+            </div>
 
-            <Link
-              href="/search?inStock=true"
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-            >
-              <Search className="mr-2 h-4 w-4" />
-              Filter &amp; Search Catalog
-            </Link>
-
-            {isStaffMember && (
-              <Link
-                href="/admin"
-                className={buttonVariants({ variant: "secondary", size: "lg" })}
-              >
-                <ShieldCheck className="mr-2 h-5 w-5 text-emerald-700" />
-                Open Admin Panel
-              </Link>
+            {heroBanner.image_url && (
+              <div className="overflow-hidden rounded-xl border bg-background shadow-sm lg:w-80">
+                <img
+                  src={heroBanner.image_url}
+                  alt={heroBanner.title}
+                  className="h-60 w-full object-cover"
+                />
+              </div>
             )}
           </div>
         </section>
+
+        {/* Additional Promotional Banners */}
+        {promoBanners.length > 0 && (
+          <section
+            aria-label="Promotional offers"
+            className="mt-6 grid gap-4 sm:grid-cols-2"
+          >
+            {promoBanners.map((banner) => (
+              <div
+                key={banner.id}
+                className="flex flex-col justify-between rounded-xl border border-emerald-200 bg-emerald-50/40 p-6"
+              >
+                <div className="space-y-2">
+                  {banner.badge_text && (
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-300 bg-background text-emerald-800"
+                    >
+                      {banner.badge_text}
+                    </Badge>
+                  )}
+                  <h2 className="text-lg font-bold text-foreground">
+                    {banner.title}
+                  </h2>
+                  {banner.subtitle && (
+                    <p className="text-sm text-muted-foreground">
+                      {banner.subtitle}
+                    </p>
+                  )}
+                </div>
+                <div className="mt-4">
+                  <Link
+                    href={banner.cta_href || "/search"}
+                    className={cn(
+                      buttonVariants({ size: "sm" }),
+                      "bg-emerald-600 text-white hover:bg-emerald-700"
+                    )}
+                  >
+                    {banner.cta_label}
+                    <ArrowRight className="ml-1.5 h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
 
         {/* Shop by Category */}
         {categories.length > 0 && (
@@ -131,7 +233,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <ArrowRight className="ml-1 h-4 w-4" />
               </Link>
             </div>
-
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {categories.map((category) => (
                 <Link
@@ -179,7 +280,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <ArrowRight className="ml-1 h-4 w-4" />
               </Link>
             </div>
-
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {featuredProducts.map((product) => (
                 <ProductCard key={product.id} product={product} />
@@ -211,7 +311,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <ArrowRight className="ml-1 h-4 w-4" />
               </Link>
             </div>
-
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {newArrivals.map((product) => (
                 <ProductCard key={product.id} product={product} />

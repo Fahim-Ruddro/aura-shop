@@ -65,14 +65,30 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
   const [isPending, startTransition] = useTransition();
 
   const allowedNextStatuses = getAllowedNextStatuses(order.status);
+  const [trackedOrderStatus, setTrackedOrderStatus] = useState<OrderStatus>(
+    order.status
+  );
   const [selectedStatus, setSelectedStatus] = useState<OrderStatus | "">(
     allowedNextStatuses[0] ?? ""
   );
   const [statusNote, setStatusNote] = useState("");
+
+  const [trackedPaymentStatus, setTrackedPaymentStatus] =
+    useState<PaymentStatus>(order.payment_status);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(
     order.payment_status
   );
   const [internalNote, setInternalNote] = useState("");
+
+  if (order.status !== trackedOrderStatus) {
+    setTrackedOrderStatus(order.status);
+    setSelectedStatus(allowedNextStatuses[0] ?? "");
+  }
+
+  if (order.payment_status !== trackedPaymentStatus) {
+    setTrackedPaymentStatus(order.payment_status);
+    setPaymentStatus(order.payment_status);
+  }
 
   function handleStatusTransition(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -308,7 +324,10 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
                         </Badge>
                         {entry.from_status && (
                           <span className="text-xs text-muted-foreground">
-                            from <span className="capitalize">{entry.from_status}</span>
+                            from{" "}
+                            <span className="capitalize">
+                              {entry.from_status}
+                            </span>
                           </span>
                         )}
                         <span className="text-xs text-muted-foreground">
@@ -320,7 +339,9 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
                         </span>
                       </div>
                       {entry.note && (
-                        <p className="mt-1 text-sm text-foreground">{entry.note}</p>
+                        <p className="mt-1 text-sm text-foreground">
+                          {entry.note}
+                        </p>
                       )}
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         By:{" "}
@@ -343,7 +364,8 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
                 Internal Staff Notes ({order.order_notes.length})
               </CardTitle>
               <CardDescription>
-                Private notes visible only to Aura Shop staff, managers, and admins.
+                Private notes visible only to Aura Shop staff, managers, and
+                admins.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -382,7 +404,8 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
                     >
                       <p className="text-foreground">{n.note}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {n.profiles?.full_name || n.profiles?.email || "Staff"} •{" "}
+                        {n.profiles?.full_name || n.profiles?.email || "Staff"}{" "}
+                        •{" "}
                         {new Date(n.created_at).toLocaleString("en-BD", {
                           dateStyle: "medium",
                           timeStyle: "short",
@@ -446,9 +469,10 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
                     >
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                       <p>
-                        Moving to <strong className="capitalize">{selectedStatus}</strong>{" "}
-                        will automatically restore all item quantities back to inventory
-                        and log a <code>return</code> stock movement.
+                        Moving to{" "}
+                        <strong className="capitalize">{selectedStatus}</strong>{" "}
+                        will automatically restore all item quantities back to
+                        inventory and log a <code>return</code> stock movement.
                       </p>
                     </div>
                   )}
@@ -499,7 +523,9 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
             <CardContent className="space-y-3 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Method</span>
-                <span className="font-medium uppercase">{order.payment_method}</span>
+                <span className="font-medium uppercase">
+                  {order.payment_method}
+                </span>
               </div>
 
               {canUpdate && (
@@ -521,7 +547,9 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={isPending || paymentStatus === order.payment_status}
+                      disabled={
+                        isPending || paymentStatus === order.payment_status
+                      }
                       onClick={handlePaymentStatusSave}
                     >
                       Save
@@ -542,9 +570,15 @@ export function OrderDetailClient({ order, canUpdate }: OrderDetailClientProps) 
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div>
-                <p className="font-medium text-foreground">{order.customer_name}</p>
-                <p className="text-xs text-muted-foreground">{order.customer_email}</p>
-                <p className="text-xs text-muted-foreground">{order.customer_phone}</p>
+                <p className="font-medium text-foreground">
+                  {order.customer_name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {order.customer_email}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {order.customer_phone}
+                </p>
                 {order.customer_id && (
                   <Link
                     href={`/admin/customers/${order.customer_id}`}

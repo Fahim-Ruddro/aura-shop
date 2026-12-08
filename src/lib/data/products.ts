@@ -17,6 +17,18 @@ export interface CatalogSearchParams {
   pageSize?: number;
 }
 
+interface ProductReviewRpcRow {
+  id: string;
+  product_id: string;
+  user_id: string;
+  rating: number;
+  title: string;
+  comment: string;
+  created_at: string;
+  updated_at: string;
+  author_full_name: string | null;
+}
+
 export async function getActiveCategories(): Promise<Category[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -237,18 +249,25 @@ export async function getProductReviews(
   productId: string
 ): Promise<ProductReview[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("product_reviews")
-    .select("*, profiles(full_name)")
-    .eq("product_id", productId)
-    .order("created_at", { ascending: false });
+  const { data, error } = await supabase.rpc(
+    "get_product_reviews_with_author",
+    { p_product_id: productId }
+  );
 
   if (error) {
     console.error("Failed to fetch product reviews:", error.message);
     return [];
   }
 
-  return (data ?? []) as ProductReview[];
+  return ((data ?? []) as ProductReviewRpcRow[]).map(
+    ({ author_full_name, ...review }) =>
+      ({
+        ...review,
+        profiles: {
+          full_name: author_full_name || "Verified Customer",
+        },
+      }) as ProductReview
+  );
 }
 
 export async function canUserReviewProduct(
