@@ -282,3 +282,53 @@ CROSS JOIN LATERAL (
     (sp.v2_name, sp.v2_sku, sp.v2_price, sp.v2_sale, sp.v2_stock, 1)
 ) AS v(v_name, v_sku, v_price, v_sale, v_stock, disp_order)
 ON CONFLICT (sku) DO NOTHING;
+
+-- ============================================================================
+-- Sync Supabase Storage (shop-media) Image URLs
+-- ============================================================================
+
+UPDATE public.categories SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/categories/raw-honey-sweeteners.jpg' WHERE slug = 'raw-honey-sweeteners';
+UPDATE public.categories SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/categories/cold-pressed-oils.jpg' WHERE slug = 'cold-pressed-oils';
+UPDATE public.categories SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/categories/artisanal-teas-infusions.jpg' WHERE slug = 'artisanal-teas-infusions';
+UPDATE public.categories SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/categories/organic-grains-lentils.jpg' WHERE slug = 'organic-grains-lentils';
+UPDATE public.categories SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/categories/pure-spices-herbs.jpg' WHERE slug = 'pure-spices-herbs';
+UPDATE public.categories SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/categories/superfoods-nuts-ghee.jpg' WHERE slug = 'superfoods-nuts-ghee';
+
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/aromatic-dinajpur-chinigura-rice.jpg' WHERE slug = 'aromatic-dinajpur-chinigura-rice';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/aromatic-green-cardamom-pods.jpg' WHERE slug = 'aromatic-green-cardamom-pods';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/black-seed-blossom-honey.jpg' WHERE slug = 'black-seed-blossom-honey';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/blue-butterfly-pea-flower-tea.jpg' WHERE slug = 'blue-butterfly-pea-flower-tea';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/bogura-red-chili-powder.jpg' WHERE slug = 'bogura-red-chili-powder';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/ceylon-true-cinnamon-quills.jpg' WHERE slug = 'ceylon-true-cinnamon-quills';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/cold-pressed-black-seed-oil.jpg' WHERE slug = 'cold-pressed-black-seed-oil';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/cold-pressed-extra-virgin-coconut-oil.jpg' WHERE slug = 'cold-pressed-extra-virgin-coconut-oil';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/cold-pressed-groundnut-oil.jpg' WHERE slug = 'cold-pressed-groundnut-oil';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/cultured-desi-cow-bilona-ghee.jpg' WHERE slug = 'cultured-desi-cow-bilona-ghee';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/deshi-red-lentils-moshur-dal.jpg' WHERE slug = 'deshi-red-lentils-moshur-dal';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/jashore-patali-date-jaggery.jpg' WHERE slug = 'jashore-patali-date-jaggery';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/litchi-blossom-raw-honey.jpg' WHERE slug = 'litchi-blossom-raw-honey';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/medjool-jumbo-dates.jpg' WHERE slug = 'medjool-jumbo-dates';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/moringa-oleifera-leaf-powder.jpg' WHERE slug = 'moringa-oleifera-leaf-powder';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/mustard-flower-raw-honey.jpg' WHERE slug = 'mustard-flower-raw-honey';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/organic-black-chia-seeds.jpg' WHERE slug = 'organic-black-chia-seeds';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/organic-panchagarh-green-tea.jpg' WHERE slug = 'organic-panchagarh-green-tea';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/organic-sugarcane-lal-chini.jpg' WHERE slug = 'organic-sugarcane-lal-chini';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/organic-yellow-mung-dal-sonamug.jpg' WHERE slug = 'organic-yellow-mung-dal-sonamug';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/raw-california-almonds.jpg' WHERE slug = 'raw-california-almonds';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/sacred-tulsi-ginger-infusion.jpg' WHERE slug = 'sacred-tulsi-ginger-infusion';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/single-origin-whole-cumin-seeds.jpg' WHERE slug = 'single-origin-whole-cumin-seeds';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/srimangal-orthodox-black-tea.jpg' WHERE slug = 'srimangal-orthodox-black-tea';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/stone-ground-whole-wheat-atta.jpg' WHERE slug = 'stone-ground-whole-wheat-atta';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/sun-dried-sylheti-turmeric-powder.jpg' WHERE slug = 'sun-dried-sylheti-turmeric-powder';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/sundarbans-khalisha-raw-honey.jpg' WHERE slug = 'sundarbans-khalisha-raw-honey';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/sylheti-masala-chai-blend.jpg' WHERE slug = 'sylheti-masala-chai-blend';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/unpolished-lal-biroi-red-rice.jpg' WHERE slug = 'unpolished-lal-biroi-red-rice';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/unrefined-white-sesame-oil.jpg' WHERE slug = 'unrefined-white-sesame-oil';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/whole-w240-cashew-nuts.jpg' WHERE slug = 'whole-w240-cashew-nuts';
+UPDATE public.products SET image_url = 'https://fomliyfugwgxmwccrgmf.supabase.co/storage/v1/object/public/shop-media/products/wood-pressed-deshi-mustard-oil.jpg' WHERE slug = 'wood-pressed-deshi-mustard-oil';
+
+INSERT INTO public.product_images (product_id, image_url, alt_text, display_order, is_primary)
+SELECT p.id, p.image_url, p.name, 0, TRUE
+FROM public.products p
+WHERE p.image_url IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM public.product_images pi WHERE pi.product_id = p.id AND pi.is_primary = TRUE);
